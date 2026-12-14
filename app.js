@@ -1,0 +1,3092 @@
+/* ===== helpers ===== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function tripTimeZone(now = new Date()) {
+  const ms = now.getTime();
+  if (ms < Date.parse("2027-01-29T13:15:00Z")) return "Asia/Taipei";   // 出發前（台北時間）
+  if (ms < Date.parse("2027-02-03T10:00:00Z")) return "Europe/London"; // D1–D4 倫敦＆D5 早晨離英（UTC+0）
+  if (ms < Date.parse("2027-03-03T09:30:00Z")) return "Europe/Paris";  // D5 巴塞–D33 布拉格歐陸段（CET UTC+1）
+  return "Asia/Taipei";                                                // D34 抵台與返國後（台北時間）
+}
+function tripNow(now = new Date()) {
+  const tz = tripTimeZone(now);
+  const p = new Intl.DateTimeFormat("en-CA", {
+    timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).formatToParts(now);
+  const g = t => p.find(x => x.type === t).value;
+  const h = parseInt(g("hour"), 10) % 24;
+  const m = parseInt(g("minute"), 10);
+  return { date: `${g("year")}-${g("month")}-${g("day")}`, mins: h * 60 + m, tz };
+}
+const toMins = hm => {
+  const m = String(hm || "").match(/(\d{1,2}):(\d{2})/);
+  if (!m) return 9999;
+  return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+};
+
+function tripPhase() {
+  const { date } = tripNow();
+  const start = DATA.trip.departDate || DATA.trip.start;
+  const finalEnd = DATA.trip.ceEnd || DATA.trip.end;
+  if (date < start) return "before";
+  if (date > finalEnd) return "after";
+  return "during";
+}
+function daysUntil() {
+  const { date } = tripNow();
+  const start = DATA.trip.departDate || DATA.trip.start;
+  return Math.round((new Date(start + "T00:00:00") - new Date(date + "T00:00:00")) / 86400000);
+}
+function allTripDays() {
+  const west = (DATA.days || []).slice(0, 14);
+  const ce = (DATA.centralEurope && DATA.centralEurope.days) ? DATA.centralEurope.days : (DATA.days || []).slice(14);
+  return [...west, ...ce];
+}
+function todayDayIndex() {
+  const { date } = tripNow();
+  if (date === "2027-01-29") return 0;
+  return allTripDays().findIndex(d => d.date === date);
+}
+
+const mapUrl = q => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(q);
+
+/* ===== 手繪感 Kawaii Duotone SVG 圖示與城市貼紙庫 ===== */
+const svgi = (body, vb = "0 0 24 24", cls = "i-svg") => `<svg class="${cls}" viewBox="${vb}" fill="none" aria-hidden="true">${body}</svg>`;
+
+const ICO = {
+  // 三城專屬手繪貼紙 (倫敦雙層紅巴士 / 巴塞馬賽克暖陽 / 巴黎鐵塔與星光 / 台北小窩)
+  lon: svgi(`<rect x="5" y="6" width="14" height="13" rx="3.5" fill="#E0485A" stroke="#3B2D28" stroke-width="1.8"/><path d="M5 12.5H19" stroke="#3B2D28" stroke-width="1.7"/><rect x="7.2" y="8" width="4" height="2.8" rx="0.8" fill="#FFF9F2"/><rect x="12.8" y="8" width="4" height="2.8" rx="0.8" fill="#FFF9F2"/><rect x="7.2" y="14.2" width="5" height="2.8" rx="0.8" fill="#FFF9F2"/><circle cx="8.5" cy="19.5" r="2.1" fill="#3B2D28"/><circle cx="15.5" cy="19.5" r="2.1" fill="#3B2D28"/>`),
+  bcn: svgi(`<circle cx="12" cy="12" r="6" fill="#FF9F43" stroke="#3B2D28" stroke-width="1.8"/><path d="M12 2.5V4.8M12 19.2V21.5M2.5 12H4.8M19.2 12H21.5M5.3 5.3L6.9 6.9M17.1 17.1L18.7 18.7M18.7 5.3L17.1 6.9M6.9 17.1L5.3 18.7" stroke="#F26B3A" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="11.2" r="0.9" fill="#3B2D28"/><circle cx="14" cy="11.2" r="0.9" fill="#3B2D28"/><path d="M10.3 13.8C11 14.7 13 14.7 13.7 13.8" stroke="#3B2D28" stroke-width="1.5" stroke-linecap="round"/>`),
+  par: svgi(`<path d="M12 3L9.5 13.5L6.5 20.5H10L11 17H13L14 20.5H17.5L14.5 13.5L12 3Z" fill="#5B66E2" stroke="#3B2D28" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 13H15M10.2 9H13.8" stroke="#FFF9F2" stroke-width="1.6" stroke-linecap="round"/><path d="M18.5 4.5L19.2 6.3L21 7L19.2 7.7L18.5 9.5L17.8 7.7L16 7L17.8 6.3L18.5 4.5Z" fill="#FF9F43"/>`),
+  ce: svgi(`<path d="M4 18.5H20M6 18.5V10.5L9 7.5L12 10.5V18.5M12 18.5V9.5L15.5 6L19 9.5V18.5" fill="#A7DFCF" stroke="#3B2D28" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 18.5V14.5H10.5V18.5M14.5 18.5V14H16.5V18.5" fill="#FFF9F2" stroke="#3B2D28" stroke-width="1.4"/><circle cx="7.5" cy="5.5" r="1.4" fill="#FF9F43"/>`),
+  bud: svgi(`<path d="M4 18H20M6.5 18V11.5H9L12 7L15 11.5H17.5V18" fill="#A7DFCF" stroke="#3B2D28" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 4.5V7M9 18V14M15 18V14" stroke="#3B2D28" stroke-width="1.5" stroke-linecap="round"/><path d="M5 20.5C7 19.6 9 19.6 11 20.5C13 21.4 15 21.4 17 20.5C18 20.1 19 20 20 20.3" stroke="#6CB4DC" stroke-width="1.8" stroke-linecap="round"/>`),
+  vie: svgi(`<path d="M4.5 17.5L6.5 8.5L10 12L12 6.5L14 12L17.5 8.5L19.5 17.5H4.5Z" fill="#FFE29A" stroke="#3B2D28" stroke-width="1.7" stroke-linejoin="round"/><path d="M5.5 19.5H18.5" stroke="#FF9F43" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="13.5" r="1.3" fill="#E0485A"/>`),
+  szg: svgi(`<path d="M3.5 17L8.5 8.5L12.5 14L15.5 9.5L20.5 17H3.5Z" fill="#B6D8F7" stroke="#3B2D28" stroke-width="1.7" stroke-linejoin="round"/><path d="M7.2 10.7L8.5 8.5L9.8 10.7L8.5 10.2L7.2 10.7Z" fill="#FFFFFF"/><path d="M4 20C7 19 10 21 13 20C16 19 18 20.5 20 20" stroke="#6CB4DC" stroke-width="1.8" stroke-linecap="round"/>`),
+  prg: svgi(`<path d="M3.5 18.5H20.5M6 18.5V13.5C6 12.1 7.1 11 8.5 11C9.9 11 11 12.1 11 13.5V18.5M13 18.5V13.5C13 12.1 14.1 11 15.5 11C16.9 11 18 12.1 18 13.5V18.5" fill="#F2BFC9" stroke="#3B2D28" stroke-width="1.6" stroke-linejoin="round"/><path d="M7 9.5L8.5 5.5L10 9.5M14 9.5L15.5 5.5L17 9.5" fill="#B9465D" stroke="#3B2D28" stroke-width="1.5" stroke-linejoin="round"/>`),
+  spa: svgi(`<path d="M4.5 16.5C6.5 15.2 8.5 15.2 10.5 16.5C12.5 17.8 14.5 17.8 16.5 16.5C17.8 15.7 19 15.7 20 16.3" stroke="#1E7A66" stroke-width="1.9" stroke-linecap="round"/><path d="M4.5 19.5C6.5 18.2 8.5 18.2 10.5 19.5C12.5 20.8 14.5 20.8 16.5 19.5C17.8 18.7 19 18.7 20 19.3" stroke="#68B9D8" stroke-width="1.8" stroke-linecap="round"/><path d="M8.5 12C8.5 10.2 10 9.6 10 8M12 12C12 10 13.5 9.2 13.5 7.2M15.5 12C15.5 10.2 17 9.6 17 8" stroke="#FF7B54" stroke-width="1.8" stroke-linecap="round"/>`),
+  tpe: svgi(`<path d="M4 11.5L12 4.5L20 11.5V19C20 20.1 19.1 21 18 21H6C4.9 21 4 20.1 4 19V11.5Z" fill="#FFE29A" stroke="#3B2D28" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 12.5C11.2 11.6 9.8 11.8 9.8 13C9.8 14.2 12 15.6 12 15.6C12 15.6 14.2 14.2 14.2 13C14.2 11.8 12.8 11.6 12 12.5Z" fill="#E0485A"/>`),
+
+  // 活動時間軸與通用分類 SVG
+  plane: svgi(`<path d="M4 14L20 6.5L16.5 19.5L11.5 15.5L9 18V14.2L17 9L9.2 13.5L4 14Z" fill="#FF8559" stroke="#3B2D28" stroke-width="1.7" stroke-linejoin="round"/>`),
+  train: svgi(`<rect x="5" y="3.5" width="14" height="14" rx="3.5" fill="#EEF0FF" stroke="#3B2D28" stroke-width="1.8"/><path d="M5 10.5H19" stroke="#3B2D28" stroke-width="1.7"/><rect x="7.5" y="6" width="9" height="3" rx="1" fill="#5B66E2"/><circle cx="8.5" cy="14" r="1.2" fill="#FF7B54"/><circle cx="15.5" cy="14" r="1.2" fill="#FF7B54"/><path d="M8 17.5L6 20.5M16 17.5L18 20.5" stroke="#3B2D28" stroke-width="1.8" stroke-linecap="round"/>`),
+  bed: svgi(`<path d="M3.5 11V18.5M20.5 13V18.5M3.5 15.5H20.5" stroke="#3B2D28" stroke-width="1.8" stroke-linecap="round"/><rect x="6" y="10.5" width="14.5" height="5" rx="2" fill="#FFE4D6" stroke="#3B2D28" stroke-width="1.7"/><rect x="5.5" y="8.5" width="4.5" height="3" rx="1.2" fill="#FFF9F2" stroke="#3B2D28" stroke-width="1.5"/>`),
+  castle: svgi(`<path d="M5 20V11L8 8L11 11V20M13 20V11L16 8L19 11V20" fill="#FFE6EB" stroke="#3B2D28" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 20V7L12 3.5L15 7V20" fill="#FFF0E5" stroke="#3B2D28" stroke-width="1.8" stroke-linejoin="round"/><path d="M3.5 20H20.5" stroke="#3B2D28" stroke-width="1.8" stroke-linecap="round"/><path d="M10.5 20V16.5C10.5 15.7 11.2 15 12 15C12.8 15 13.5 15.7 13.5 16.5V20" fill="#FF7B54" stroke="#3B2D28" stroke-width="1.5"/>`),
+  coffee: svgi(`<path d="M5 9.5H16V14.5C16 17.5 13.5 19.5 10.5 19.5C7.5 19.5 5 17.5 5 14.5V9.5Z" fill="#FFE8D6" stroke="#3B2D28" stroke-width="1.8" stroke-linejoin="round"/><path d="M16 11H18C19.1 11 20 11.9 20 13C20 14.1 19.1 15 18 15H16" stroke="#3B2D28" stroke-width="1.8"/><path d="M8.5 4.5C8.5 5.8 9.5 6.2 9.5 7.5M12.5 4.5C12.5 5.8 13.5 6.2 13.5 7.5" stroke="#FF7B54" stroke-width="1.7" stroke-linecap="round"/>`),
+  food: svgi(`<circle cx="12" cy="12" r="7.5" fill="#FFF0E5" stroke="#3B2D28" stroke-width="1.8"/><circle cx="12" cy="12" r="4.2" fill="#FF9F43" stroke="#3B2D28" stroke-width="1.4"/><path d="M3 7V12M3 9.5H4.5M21 7V17" stroke="#3B2D28" stroke-width="1.7" stroke-linecap="round"/>`),
+  bag: svgi(`<path d="M6 8.5H18L19 19.5C19.1 20.3 18.4 21 17.5 21H6.5C5.6 21 4.9 20.3 5 19.5L6 8.5Z" fill="#FFE6EB" stroke="#3B2D28" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 8.5V6.5C9 4.8 10.3 3.5 12 3.5C13.7 3.5 15 4.8 15 6.5V8.5" stroke="#3B2D28" stroke-width="1.8" stroke-linecap="round"/><path d="M12 12.8C11.3 12 10 12.2 10 13.2C10 14.2 12 15.5 12 15.5C12 15.5 14 14.2 14 13.2C14 12.2 12.7 12 12 12.8Z" fill="#E0485A"/>`),
+  cart: svgi(`<path d="M3.5 5H6L7.8 14.5C8 15.4 8.8 16 9.7 16H17.5C18.4 16 19.2 15.4 19.4 14.5L20.8 8H6.8" fill="#FFE29A" stroke="#3B2D28" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.8" cy="19.5" r="1.7" fill="#FF7B54" stroke="#3B2D28" stroke-width="1.5"/><circle cx="16.8" cy="19.5" r="1.7" fill="#FF7B54" stroke="#3B2D28" stroke-width="1.5"/>`),
+  art: svgi(`<path d="M12 4C7.5 4 4 7.4 4 11.8C4 16.2 7.6 19.8 12 19.8C13.4 19.8 14.5 18.8 14.5 17.5C14.5 16.8 14.1 16.3 14.1 15.7C14.1 15 14.7 14.5 15.5 14.5H17C19.2 14.5 20.8 12.7 20.8 10.4C20.8 6.8 16.8 4 12 4Z" fill="#FFF1DF" stroke="#3B2D28" stroke-width="1.8"/><circle cx="8.5" cy="10" r="1.4" fill="#E0485A"/><circle cx="12" cy="8" r="1.4" fill="#5B66E2"/><circle cx="15.5" cy="9.8" r="1.4" fill="#2A8C6A"/><circle cx="9.2" cy="14" r="1.4" fill="#FF9F43"/>`),
+  church: svgi(`<path d="M7 20.5V10L12 4.5L17 10V20.5H7Z" fill="#FFF0E5" stroke="#3B2D28" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 2.5V5M10.8 3.5H13.2" stroke="#3B2D28" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="11.5" r="2.3" fill="#FF9F43" stroke="#3B2D28" stroke-width="1.4"/><path d="M10.2 20.5V16.5C10.2 15.5 11 14.8 12 14.8C13 14.8 13.8 15.5 13.8 16.5V20.5" fill="#5B66E2" stroke="#3B2D28" stroke-width="1.4"/>`),
+  crown: svgi(`<path d="M4.5 17.5L3.5 8.5L8.8 12L12 6.5L15.2 12L20.5 8.5L19.5 17.5H4.5Z" fill="#FFE29A" stroke="#3B2D28" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13.5" r="1.3" fill="#E0485A"/><circle cx="8" cy="14.2" r="1" fill="#5B66E2"/><circle cx="16" cy="14.2" r="1" fill="#5B66E2"/>`),
+  camera: svgi(`<rect x="3.5" y="7" width="17" height="12.5" rx="3.2" fill="#EEF0FF" stroke="#3B2D28" stroke-width="1.8"/><path d="M8.5 7L9.8 4.8H14.2L15.5 7" fill="#FFE29A" stroke="#3B2D28" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="13.2" r="3.4" fill="#FF8559" stroke="#3B2D28" stroke-width="1.7"/><circle cx="17.2" cy="10" r="1" fill="#3B2D28"/>`),
+
+  // 介面小圖示 SVG
+  sparkle: svgi(`<path d="M12 2.5L14.2 8.8L20.5 11L14.2 13.2L12 19.5L9.8 13.2L3.5 11L9.8 8.8L12 2.5Z" fill="#FF9F43" stroke="#3B2D28" stroke-width="1.4" stroke-linejoin="round"/><circle cx="18.5" cy="5" r="1.6" fill="#FF7B54"/>`),
+  heart: svgi(`<path d="M12 19.5C12 19.5 4 14.5 4 8.8C4 6.1 6.1 4 8.8 4C10.4 4 11.5 4.9 12 5.9C12.5 4.9 13.6 4 15.2 4C17.9 4 20 6.1 20 8.8C20 14.5 12 19.5 12 19.5Z" fill="#FF7B54" stroke="#3B2D28" stroke-width="1.7" stroke-linejoin="round"/>`),
+  star: svgi(`<path d="M12 3L14.6 8.5L20.6 9.3L16.2 13.5L17.3 19.5L12 16.6L6.7 19.5L7.8 13.5L3.4 9.3L9.4 8.5L12 3Z" fill="#FFE29A" stroke="#3B2D28" stroke-width="1.7" stroke-linejoin="round"/>`),
+  flower: svgi(`<circle cx="12" cy="7" r="3.2" fill="#FFB5C2" stroke="#3B2D28" stroke-width="1.4"/><circle cx="16.8" cy="10.5" r="3.2" fill="#FFB5C2" stroke="#3B2D28" stroke-width="1.4"/><circle cx="15" cy="16" r="3.2" fill="#FFB5C2" stroke="#3B2D28" stroke-width="1.4"/><circle cx="9" cy="16" r="3.2" fill="#FFB5C2" stroke="#3B2D28" stroke-width="1.4"/><circle cx="7.2" cy="10.5" r="3.2" fill="#FFB5C2" stroke="#3B2D28" stroke-width="1.4"/><circle cx="12" cy="12" r="2.8" fill="#FFE29A" stroke="#3B2D28" stroke-width="1.4"/>`),
+  bow: svgi(`<path d="M12 12L5.5 7.5C4.2 6.6 3 7.6 3.3 9.2L4.2 13.5C4.5 15 6 15.6 7.2 14.8L12 12ZM12 12L18.5 7.5C19.8 6.6 21 7.6 20.7 9.2L19.8 13.5C19.5 15 18 15.6 16.8 14.8L12 12Z" fill="#FF7B54" stroke="#3B2D28" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.3" fill="#FFE29A" stroke="#3B2D28" stroke-width="1.6"/>`),
+  pin: svgi(`<path d="M12 21C12 21 6 15.2 6 10.2C6 6.8 8.7 4 12 4C15.3 4 18 6.8 18 10.2C18 15.2 12 21 12 21Z" fill="#FF8559" stroke="#3B2D28" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="10" r="2.5" fill="#FFF9F2" stroke="#3B2D28" stroke-width="1.4"/>`),
+  map: svgi(`<path d="M3.5 6.5L9 4.5L15 6.5L20.5 4.5V17.5L15 19.5L9 17.5L3.5 19.5V6.5Z" fill="#E6F7F0" stroke="#3B2D28" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 4.5V17.5M15 6.5V19.5" stroke="#3B2D28" stroke-width="1.6"/>`),
+  copy: svgi(`<rect x="8" y="7" width="11" height="13" rx="2.5" fill="#FFF0E5" stroke="#3B2D28" stroke-width="1.8"/><path d="M16 7V5.5C16 4.4 15.1 3.5 14 3.5H6.5C5.4 3.5 4.5 4.4 4.5 5.5V15C4.5 16.1 5.4 17 6.5 17H8" stroke="#3B2D28" stroke-width="1.8" stroke-linecap="round"/><path d="M11 11.5H16M11 15H14.5" stroke="#3B2D28" stroke-width="1.6" stroke-linecap="round"/>`),
+  home: svgi(`<path d="M4.5 11.5L12 4.5L19.5 11.5V19C19.5 20.1 18.6 21 17.5 21H6.5C5.4 21 4.5 20.1 4.5 19V11.5Z" fill="#FFE8D6" stroke="#3B2D28" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.5 21V15H14.5V21" fill="#FF8559" stroke="#3B2D28" stroke-width="1.6"/>`),
+  ticket: svgi(`<path d="M3.5 8.5C3.5 7.4 4.4 6.5 5.5 6.5H18.5C19.6 6.5 20.5 7.4 20.5 8.5V10.5C19.4 10.5 18.5 11.4 18.5 12.5C18.5 13.6 19.4 14.5 20.5 14.5V16.5C20.5 17.6 19.6 18.5 18.5 18.5H5.5C4.4 18.5 3.5 17.6 3.5 16.5V14.5C4.6 14.5 5.5 13.6 5.5 12.5C5.5 11.4 4.6 10.5 3.5 10.5V8.5Z" fill="#FFE29A" stroke="#3B2D28" stroke-width="1.8" stroke-linejoin="round"/><path d="M14.5 7V18" stroke="#3B2D28" stroke-width="1.6" stroke-dasharray="2 2"/>`),
+  cal: svgi(`<rect x="4" y="5.5" width="16" height="15" rx="3" fill="#FFF0E5" stroke="#3B2D28" stroke-width="1.8"/><path d="M4 10H20M8.5 3.5V6.5M15.5 3.5V6.5" stroke="#3B2D28" stroke-width="1.8" stroke-linecap="round"/><circle cx="9" cy="14" r="1.3" fill="#FF7B54"/><circle cx="15" cy="14" r="1.3" fill="#5B66E2"/>`),
+  bulb: svgi(`<path d="M9 17H15M10 20H14M12 3.5C8.7 3.5 6 6.2 6 9.5C6 11.7 7.3 13.5 9 14.5V17H15V14.5C16.7 13.5 18 11.7 18 9.5C18 6.2 15.3 3.5 12 3.5Z" fill="#FFE29A" stroke="#3B2D28" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`),
+  umbrella: svgi(`<path d="M3.5 12C3.5 7.3 7.3 3.5 12 3.5C16.7 3.5 20.5 7.3 20.5 12H3.5Z" fill="#90E0EF" stroke="#3B2D28" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 12V18C12 19.4 10.9 20.5 9.5 20.5C8.3 20.5 7.5 19.7 7.5 18.6" stroke="#3B2D28" stroke-width="1.8" stroke-linecap="round"/>`),
+  coin: svgi(`<circle cx="12" cy="12" r="8" fill="#FFE29A" stroke="#3B2D28" stroke-width="1.8"/><path d="M14 9.5C13.5 8.8 12.6 8.5 11.6 8.5C9.8 8.5 8.5 9.8 8.5 12C8.5 14.2 9.8 15.5 11.6 15.5C12.6 15.5 13.5 15.1 14 14.4M7.5 11H12.5M7.5 13H12.5" stroke="#3B2D28" stroke-width="1.6" stroke-linecap="round"/>`),
+  clock: svgi(`<circle cx="12" cy="12.5" r="8" fill="#FFF0E5" stroke="#3B2D28" stroke-width="1.8"/><path d="M12 8.5V12.5L14.8 14.2" stroke="#E0485A" stroke-width="1.8" stroke-linecap="round"/>`),
+  lock: svgi(`<rect x="5.5" y="10.5" width="13" height="9.5" rx="2.8" fill="#FFE29A" stroke="#3B2D28" stroke-width="1.8"/><path d="M8.5 10.5V7.5C8.5 5.6 10.1 4 12 4C13.9 4 15.5 5.6 15.5 7.5V10.5" stroke="#3B2D28" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="15" r="1.4" fill="#3B2D28"/>`),
+  shield: svgi(`<path d="M12 3.5L19 6.5V12C19 16.5 15.8 19.6 12 21C8.2 19.6 5 16.5 5 12V6.5L12 3.5Z" fill="#FFE6EB" stroke="#3B2D28" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.2 12.2L11.2 14.2L15.2 10.2" stroke="#E0485A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`),
+  alert: svgi(`<path d="M12 4L20.5 19H3.5L12 4Z" fill="#FFE29A" stroke="#3B2D28" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 10V13.8" stroke="#E0485A" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="16.5" r="1.1" fill="#E0485A"/>`),
+  phone: svgi(`<path d="M6.5 4.5H9.5L11 8.5L8.8 10.2C9.8 12.2 11.5 13.8 13.5 14.8L15.2 12.6L19.2 14.1V17.1C19.2 18.4 18.1 19.5 16.8 19.5C9.8 19.1 4.6 13.8 4.2 6.8C4.2 5.5 5.2 4.5 6.5 4.5Z" fill="#FFE6EB" stroke="#3B2D28" stroke-width="1.8" stroke-linejoin="round"/>`),
+  speaker: svgi(`<path d="M11 5L6 9H2.5v6H6l5 4V5z" fill="#FFE29A" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.2 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`),
+  toilet: svgi(`<circle cx="8.5" cy="6.5" r="2" fill="#5B66E2" stroke="#3B2D28" stroke-width="1.5"/><path d="M6 10.5H11L10.2 18.5H6.8L6 10.5Z" fill="#EEF0FF" stroke="#3B2D28" stroke-width="1.5" stroke-linejoin="round"/><circle cx="16" cy="6.5" r="2" fill="#E0485A" stroke="#3B2D28" stroke-width="1.5"/><path d="M13.2 10.5H18.8L19.5 15.5H17.5V18.5H14.5V15.5H12.5L13.2 10.5Z" fill="#FFE6EB" stroke="#3B2D28" stroke-width="1.5" stroke-linejoin="round"/>`),
+  fortune: svgi(`<circle cx="12" cy="11" r="7" fill="#EEF0FF" stroke="#3B2D28" stroke-width="1.8"/><path d="M7.5 17.5H16.5L18 20.5H6L7.5 17.5Z" fill="#FFE29A" stroke="#3B2D28" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 6.5L13 9.2L15.7 10.2L13 11.2L12 13.9L11 11.2L8.3 10.2L11 9.2L12 6.5Z" fill="#FF7B54"/>`),
+  check: svgi(`<path d="M5 12.5L9.8 17.2L19 7.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`),
+  refresh: svgi(`<path d="M4.5 11C5 7.2 8.2 4.5 12 4.5C15.2 4.5 18 6.5 19 9.5M19.5 5.5V9.5H15.5M19.5 13C19 16.8 15.8 19.5 12 19.5C8.8 19.5 6 17.5 5 14.5M4.5 18.5V14.5H8.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>`),
+  plus: svgi(`<path d="M12 5V19M5 12H19" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>`),
+  close: svgi(`<path d="M6.5 6.5L17.5 17.5M17.5 6.5L6.5 17.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>`),
+  moon: svgi(`<path d="M17.5 14.8C16.2 15.4 14.8 15.6 13.2 15.3C9.6 14.6 7.2 11.1 7.9 7.5C8.2 6.1 8.9 4.8 9.9 3.9C6.2 4.5 3.5 7.7 3.5 11.6C3.5 16 7.1 19.5 11.5 19.5C14.8 19.5 17.6 17.5 18.8 14.6C18.4 14.7 17.9 14.7 17.5 14.8Z" fill="#FFE29A" stroke="#3B2D28" stroke-width="1.8" stroke-linejoin="round"/>`),
+  uk: svgi(`<rect x="2.5" y="5" width="19" height="14" rx="3" fill="#2B50AA" stroke="#3B2D28" stroke-width="1.6"/><path d="M3.5 6L20.5 18M20.5 6L3.5 18" stroke="#FFFFFF" stroke-width="2"/><path d="M12 5V19M2.5 12H21.5" stroke="#FFFFFF" stroke-width="3.2"/><path d="M12 5V19M2.5 12H21.5" stroke="#E0485A" stroke-width="1.8"/>`),
+  es: svgi(`<rect x="2.5" y="5" width="19" height="14" rx="3" fill="#E0485A" stroke="#3B2D28" stroke-width="1.6"/><rect x="3.3" y="8.8" width="17.4" height="6.4" fill="#FFD166"/>`),
+  fr: svgi(`<rect x="2.5" y="5" width="19" height="14" rx="3" fill="#FFFFFF" stroke="#3B2D28" stroke-width="1.6"/><path d="M3.3 6.5C3.3 5.9 3.8 5.5 4.4 5.5H9V18.5H4.4C3.8 18.5 3.3 18.1 3.3 17.5V6.5Z" fill="#3B5BDB"/><path d="M15 5.5H19.6C20.2 5.5 20.7 5.9 20.7 6.5V17.5C20.7 18.1 20.2 18.5 19.6 18.5H15V5.5Z" fill="#E0485A"/>`),
+  eu: svgi(`<rect x="2.5" y="5" width="19" height="14" rx="3" fill="#2B50AA" stroke="#3B2D28" stroke-width="1.6"/><circle cx="12" cy="12" r="4" stroke="#FFD166" stroke-width="1.6" stroke-dasharray="1.5 2.5"/>`)
+};
+
+/* ===== 可愛 SVG 灑花粒子特效 ===== */
+const SPARKLE_SVGS = [ICO.sparkle, ICO.heart, ICO.star, ICO.flower, ICO.bow, ICO.lon, ICO.bcn, ICO.par, ICO.bud, ICO.vie, ICO.szg, ICO.prg];
+function popSparkles(x, y) {
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const cx = x || window.innerWidth / 2;
+  const cy = y || window.innerHeight / 2;
+  for (let i = 0; i < 8; i++) {
+    const sp = document.createElement("span");
+    sp.className = "sparkle-particle";
+    sp.innerHTML = SPARKLE_SVGS[i % SPARKLE_SVGS.length];
+    const angle = (Math.PI * 2 * i) / 8 + (Math.random() - 0.5) * 0.5;
+    const dist = 45 + Math.random() * 55;
+    sp.style.left = cx + "px";
+    sp.style.top = cy + "px";
+    sp.style.setProperty("--tx", Math.round(Math.cos(angle) * dist) + "px");
+    sp.style.setProperty("--ty", Math.round(Math.sin(angle) * dist - 20) + "px");
+    sp.style.setProperty("--rot", Math.round((Math.random() - 0.5) * 90) + "deg");
+    document.body.appendChild(sp);
+    setTimeout(() => sp.remove(), 900);
+  }
+}
+window.popSparkles = popSparkles;
+
+/* ===== 城市貼紙與活動圖示自動配對 ===== */
+const CITY_ICO = { lon: ICO.lon, bcn: ICO.bcn, par: ICO.par, ce: ICO.ce, bud: ICO.bud, vie: ICO.vie, szg: ICO.szg, prg: ICO.prg, ck: ICO.prg, night: ICO.train, tpe: ICO.tpe };
+function eventIcon(title) {
+  const t = String(title || "");
+  if (/飛機|起飛|航班|CX|VY|BR088|搭機|返抵|機場|PRG|BUD/.test(t)) return ICO.plane;
+  if (/TGV|高鐵|火車|Thameslink|RER|地鐵|Railjet|ÖBB|ČD|電車|100E|巴士|渡船/.test(t)) return ICO.train;
+  if (/入住|退房|休息|打包|寄放行李|Native|MH Apartments|Edgar|補眠|公寓/.test(t)) return ICO.bed;
+  if (/溫泉|浴場/.test(t)) return ICO.spa;
+  if (/迪士尼|Disneyland|夜間秀/.test(t)) return ICO.castle;
+  if (/咖啡|早午餐|四隻貓|花神|吉拿棒|早餐|紐約咖啡|羅浮|帝國/.test(t)) return ICO.coffee;
+  if (/午餐|晚餐|烤肉|Padella|Tapas|海鮮|食堂|可麗餅|市場|燉牛肉|炸肉排|豬腳|Goulash|Lángos|Lokál|Menza/.test(t)) return ICO.food;
+  if (/百貨|購物|退稅|採買|Soho|Liberty|伴手禮|超市|BILLA|Aldi|Lidl|EUROSPAR|Interspar|Hofer/.test(t)) return ICO.bag;
+  if (/博物館|美術館|奧賽|大英|MQ/.test(t)) return ICO.art;
+  if (/聖家堂|教堂|聖母院|西敏寺|聖心堂|修道院|聖山|聖史蒂芬|聖伊什特萬|馬加什/.test(t)) return ICO.church;
+  if (/倫敦塔|白金漢宮|大笨鐘|凱旋門|國會|皇宮|城堡|要塞|美泉宮|美景宮|漁人堡|高堡/.test(t)) return ICO.crown;
+  if (/奎爾公園|公園|海灘|舊港|漫步|觀景|花園|大道|廣場|大橋|鏈橋|湖畔|河畔|哈修塔特|老街|胡同/.test(t)) return ICO.camera;
+  return ICO.sparkle;
+}
+
+function phraseBadgeFlag(badge) {
+  const b = String(badge || "");
+  if (b.includes("英")) return ICO.uk;
+  if (b.includes("西")) return ICO.es;
+  if (b.includes("法")) return ICO.fr;
+  return ICO.shield;
+}
+
+/* ===== 歐洲小確幸抽籤庫 ===== */
+const FORTUNES = [
+  { ico: ICO.par, tag: "巴黎可頌大吉", text: "今天走進巴黎任何一家麵包店，剛出爐的可頌都是最酥脆的第一盤！記得先微笑說聲 Bonjour～" },
+  { ico: ICO.lon, tag: "倫敦皇家特大吉", text: "地鐵進站剛好車來、刷 Apple Pay 秒過閘門，連白金漢宮的松鼠都會主動跑來跟你合照！" },
+  { ico: ICO.bcn, tag: "高第馬賽克彩運", text: "陽光穿過聖家堂彩繪玻璃灑在身上的瞬間，2027 一整年的好運都被點亮了！" },
+  { ico: ICO.food, tag: "Tapas 美食滿分", text: "今天點的蒜香蝦、鵝肝小漢堡與墨魚燉飯零踩雷，Cava 氣泡酒乾杯幸福感爆表！" },
+  { ico: ICO.train, tag: "TGV 頭等艙順風", text: "12 號車廂下層四人對坐桌位超寬敞，窗外南法風景像電影一樣，行李安穩、一路好眠！" },
+  { ico: ICO.bag, tag: "退稅秒過超順吉", text: "百貨血拼尺碼通通有貨，機場 Pablo 退稅機台一刷秒過綠燈免排隊！" },
+  { ico: ICO.castle, tag: "迪士尼魔法大吉", text: "熱門設施排隊比預期快一半，夜間城堡無人機煙火秀看到最完美的 C 位視角！" }
+];
+let fortuneIdx = Math.floor(Math.random() * FORTUNES.length);
+window.drawFortune = function (ev) {
+  fortuneIdx = (fortuneIdx + 1) % FORTUNES.length;
+  if (ev && ev.clientX) popSparkles(ev.clientX, ev.clientY);
+  const el = document.getElementById("fortune-box");
+  if (el) {
+    const f = FORTUNES[fortuneIdx];
+    el.innerHTML = `<div class="ft-head"><span>${ICO.fortune} 歐洲旅途小確幸抽籤</span><span class="ft-tag">${f.ico} ${esc(f.tag)} ${ICO.refresh}</span></div><div class="ft-body">${esc(f.text)}</div>`;
+  }
+};
+
+let toastTimer;
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 1900);
+}
+function copyText(text, msg) {
+  const done = () => toast(msg || "已複製好囉！");
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+  } else fallbackCopy(text, done);
+}
+function fallbackCopy(text, done) {
+  const ta = document.createElement("textarea");
+  ta.value = text; ta.style.position = "absolute"; ta.style.left = "-9999px";
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand("copy"); done(); } catch (e) { toast("複製失敗，請長按手動複製"); }
+  document.body.removeChild(ta);
+}
+window.copyAddr = (i) => {
+  copyText(DATA.hotels[i].addrEn, "已複製外文地址");
+};
+window.copyTxt = (t) => copyText(t, "地點名稱已複製！");
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+
+function isChkDone(it) {
+  return store.get("eu_chk_" + it.id, !!it.defaultDone);
+}
+
+/* ===== event status (done / now / next) ===== */
+function dayStatuses(day) {
+  const { date, mins } = tripNow();
+  if (date !== day.date) return day.events.map(() => "");
+  let nowIdx = -1;
+  day.events.forEach((ev, i) => { if (toMins(ev.time) <= mins) nowIdx = i; });
+  return day.events.map((ev, i) => i < nowIdx ? "done" : i === nowIdx ? "now" : i === nowIdx + 1 ? "next" : "");
+}
+
+/* ===== HOME ===== */
+function hotelForNight(date) {
+  if (date < "2027-01-30" || date >= "2027-02-13") return null;
+  if (date <= "2027-02-02") return DATA.hotels[0]; // 倫敦 Native Kings Wardrobe (4晚)
+  if (date <= "2027-02-07") return DATA.hotels[1]; // 巴塞隆納 MH Apartments Urban (5晚)
+  return DATA.hotels[2];                           // 巴黎 Edgar Suites - Église (5晚)
+}
+
+function hotelMartsHTML(h, openDefault = false) {
+  if (!h || !h.supermarkets || !h.supermarkets.length) return "";
+  const items = h.supermarkets.map((m, idx) => `
+    <div class="mart-item">
+      <div class="mi-top">
+        <span class="mi-name">${ICO.cart} ${esc(m.name)}</span>
+        <span class="mi-walk">${esc(m.walk)}</span>
+      </div>
+      <div class="mi-badges">
+        <span class="badge ${h.cityClass}">${esc(m.type)}</span>
+        <span class="mi-hours">${ICO.clock} ${esc(m.hours)}</span>
+      </div>
+      <div class="mi-best"><b>${ICO.heart} 好買推薦：</b>${esc(m.best)}</div>
+      <div class="mi-addr">${ICO.pin} ${esc(m.addr)}</div>
+      <div class="mi-actions">
+        <a class="abtn primary sm-btn" target="_blank" rel="noopener" href="${mapUrl(m.mapq || m.addr)}">${ICO.map} <span>導航去這家</span></a>
+        <button class="abtn sm-btn" type="button" data-place="${esc(m.addr)}">${ICO.copy} <span>複製地址</span></button>
+      </div>
+    </div>`).join("");
+  return `
+    <details class="mart-details" ${openDefault ? "open" : ""}>
+      <summary><span>周邊超市（共 ${h.supermarkets.length} 間）</span><span class="eu-caret">▾</span></summary>
+      <div class="mart-list">${items}</div>
+    </details>`;
+}
+
+function hotelBlockHTML(h, opts = {}) {
+  const i = DATA.hotels.indexOf(h);
+  return `<div class="hotelblock${opts.flat ? " flat" : ""}">
+    <div class="hb-label">${esc(opts.label || "今晚住宿")}</div>
+    <div class="hb-name">${esc(h.name)}</div>
+    <div class="hb-addr">${esc(h.addrZh)}<br><span class="hb-en">${ICO.pin} ${esc(h.addrEn)}</span></div>
+    <div class="btnrow">
+      <button class="abtn primary" onclick="copyAddr(${i})">${ICO.copy} <span>複製外文地址</span></button>
+      <a class="abtn" target="_blank" rel="noopener" href="${mapUrl(h.mapq)}">${ICO.map} <span>Google 導航</span></a>
+    </div>
+    ${hotelMartsHTML(h, false)}
+  </div>`;
+}
+
+function fmtClock(mins) {
+  return String(Math.floor(mins / 60)).padStart(2, "0") + ":" + String(mins % 60).padStart(2, "0");
+}
+
+window.toggleHomeChk = function(id) {
+  const it = DATA.checklist.flatMap(g => g.items).find(x => x.id === id);
+  const cur = store.get("eu_chk_" + id, it ? !!it.defaultDone : false);
+  store.set("eu_chk_" + id, !cur);
+  renderHome();
+  if (typeof renderList === "function") renderList();
+};
+
+function renderHome() {
+  const phase = tripPhase();
+  const { mins } = tripNow();
+
+  let statusHtml = `<div class="eu-offline-bar" id="offline-note" hidden><span class="eu-offline-dot"></span><span id="offline-text"></span></div>`;
+  let countHtml = "";
+  let bodyHtml = "";
+
+  if (phase === "before") {
+    const n = daysUntil();
+    countHtml = `<div class="eu-count">距離出發 <b>${n} 天</b></div>`;
+    const all = DATA.checklist.flatMap(g => g.items);
+    const done = all.filter(isChkDone).length;
+    const rem = Math.max(0, all.length - done);
+    const pct = all.length ? Math.round((done / all.length) * 100) : 0;
+    const undone = all.filter(it => !isChkDone(it)).slice(0, 3);
+
+    bodyHtml = `
+      <div class="eu-ticket" role="region" aria-label="去程航班登機證">
+        <div class="eu-flight">
+          <div class="eu-atlas" aria-hidden="true"></div>
+          <div class="eu-ticket-top">
+            <span>2027.01.29 · 週五</span>
+            <span>CX479 → CX255</span>
+          </div>
+          <div class="eu-ports">
+            <div class="eu-port">
+              <div class="eu-code">TPE</div>
+              <div class="eu-city">桃園</div>
+              <div class="eu-time">21:15</div>
+            </div>
+            <div class="eu-arc">
+              <div class="eu-arc-line"><span>香港轉機</span></div>
+              <div class="eu-arc-meta">轉機 60 分鐘</div>
+            </div>
+            <div class="eu-port eu-port-r">
+              <div class="eu-code">LHR</div>
+              <div class="eu-city">倫敦希斯洛</div>
+              <div class="eu-time">06:50<sup>+1</sup></div>
+            </div>
+          </div>
+          <div class="eu-ticket-foot">
+            <span>4 人同行</span>
+            <span>國泰航空 · 1 次轉機</span>
+          </div>
+        </div>
+        <div class="eu-stub">
+          <div class="eu-barcode" aria-hidden="true"></div>
+          <span class="eu-stub-pill">已出票</span>
+        </div>
+      </div>
+
+      <section class="eu-home-card" aria-label="行前準備">
+        <div class="eu-card-head">
+          <h2>行前準備</h2>
+          <span><b>${done}</b> / ${all.length}</span>
+        </div>
+        <div class="eu-prog"><div style="width:${pct}%"></div></div>
+        ${undone.length
+          ? `<div class="eu-task-list">${undone.map(it => {
+              const title = it.text.split("—")[0].trim();
+              const sub = it.text.includes("—") ? it.text.split("—").slice(1).join("—").trim() : "";
+              return `<button type="button" class="eu-task-row" onclick="toggleHomeChk('${esc(it.id)}')" aria-pressed="false">
+                <span class="eu-box" aria-hidden="true"></span>
+                <span class="eu-task-txt">
+                  <strong>${esc(title)}</strong>
+                  ${sub ? `<small>${esc(sub)}</small>` : ""}
+                </span>
+              </button>`;
+            }).join("")}</div>`
+          : `<div class="eu-done-msg">所有行前項目皆已完成</div>`
+        }
+        <button type="button" class="eu-card-link" onclick="go('list', 0)">
+          <span>查看完整清單${rem ? `（尚餘 ${rem} 項）` : ""}</span>
+          <span class="eu-chev">›</span>
+        </button>
+      </section>
+
+      <section class="eu-home-card" aria-label="重要提醒">
+        <div class="eu-card-head">
+          <h2>重要提醒</h2>
+          <span>出發前必讀</span>
+        </div>
+        <div class="eu-remind-list">
+          <a class="eu-remind-row" href="https://www.gov.uk/guidance/apply-for-an-electronic-travel-authorisation-eta" target="_blank" rel="noopener">
+            <span class="eu-dot warn"></span>
+            <span class="eu-remind-text"><b>英國 UK ETA 電子旅行授權</b><small>台灣護照赴英必備，請於官方 App 申請</small></span>
+            <span class="eu-chev">›</span>
+          </a>
+          <button type="button" class="eu-remind-row" onclick="go('orders')">
+            <span class="eu-dot"></span>
+            <span class="eu-remind-text"><b>香港轉機 60 分鐘動線</b><small>桃園直掛行李至倫敦，下機依 Transfer 指標通行</small></span>
+            <span class="eu-chev">›</span>
+          </button>
+          <button type="button" class="eu-remind-row" onclick="go('info')">
+            <span class="eu-dot"></span>
+            <span class="eu-remind-text"><b>申根 EES 入出境採集</b><small>巴塞隆納入境需按指紋與拍照，請預留通關時間</small></span>
+            <span class="eu-chev">›</span>
+          </button>
+        </div>
+      </section>`;
+  } else if (phase === "during") {
+    const di = Math.max(0, todayDayIndex());
+    const day = allTripDays()[di] || DATA.days[0];
+    const isCeDuring = isCeDay(day);
+    const st = dayStatuses(day);
+    const nowI = st.indexOf("now"), nextI = st.indexOf("next");
+    const isNightEn476 = (day.label === "D27" && mins >= 1170) || (day.label === "D28" && mins < 487);
+    const hotel = isCeDuring ? null : hotelForNight(day.date);
+    let nextEv = nextI >= 0 ? day.events[nextI] : null;
+    let nowEv = nowI >= 0 ? day.events[nowI] : null;
+    if (isNightEn476) {
+      nowEv = { time: "19:30–08:07", title: "EuroNight EN 476 夜間臥鋪行駛中（Budapest → Praha hl.n.）" };
+      const prgArr = allTripDays().find(d => d.label === "D28");
+      if (prgArr && prgArr.events && prgArr.events[0]) {
+        nextEv = prgArr.events[0];
+      }
+    }
+
+    countHtml = `<div class="eu-count">旅途中 <b>${fmtClock(mins)}</b></div>`;
+    bodyHtml = `
+      <div class="eu-live-bar">
+        <div>
+          <span class="eu-live-tag">${isNightEn476 ? "夜車跨國移動中" : (isCeDuring ? "中歐兩人續行" : "進行中行程")}</span>
+          <div class="eu-live-day">${esc(day.label)} · ${esc(cleanUiText(day.city))}</div>
+        </div>
+        <div class="eu-live-clock">${day.date.slice(5).replace("-", "/")} ${esc(day.week)}</div>
+      </div>
+
+      <section class="eu-next-card" aria-label="下一站行程">
+        ${nextEv ? `
+          <div class="eu-next-eyebrow">${isNightEn476 ? "明早抵達" : "下一站"}</div>
+          <div class="eu-next-title">${esc(nextEv.time)} ${esc(nextEv.title)}</div>
+          <div class="eu-next-desc">${esc(nextEv.desc)}</div>
+          ${nowEv ? `<div class="eu-now-line">目前進行：${esc(nowEv.time)} ${esc(nowEv.title)}</div>` : ""}
+          <div class="eu-next-actions">
+            ${nextEv.mapq ? `<a class="btn-green sm" target="_blank" rel="noopener" href="${mapUrl(nextEv.mapq)}">${ICO.map} Google 導航</a>` : ""}
+            <button type="button" class="abtn" onclick="go('plan',${di})">${ICO.cal} <span>今日完整行程 ›</span></button>
+          </div>`
+        : `<div class="eu-next-title">今日行程已結束</div>
+          <div class="eu-next-desc">可回住宿休息，或從行程頁確認明日出發時間。</div>
+          <div class="eu-next-actions">
+            <button type="button" class="abtn" onclick="go('plan',${di})">${ICO.cal} <span>查看今日明細 ›</span></button>
+          </div>`}
+      </section>
+
+      ${isCeDuring ? ceStayDraftHTML(day) : (hotel ? hotelBlockHTML(hotel, {}) : "")}
+
+      <div class="eu-rain-card">
+        <b>雨天備案</b>
+        <span>${esc(day.rain)}</span>
+      </div>
+
+      <button type="button" class="eu-card-link standalone" onclick="go('list', 2)">
+        <span>出門前 30 秒檢查</span>
+        <span class="eu-chev">›</span>
+      </button>`;
+  } else {
+    countHtml = `<div class="eu-count">旅程完成 <b>34 天</b></div>`;
+    bodyHtml = `
+      <section class="eu-home-card" style="text-align:center;padding:28px 20px">
+        <h2 style="font-family:var(--serif);font-size:19px;margin:0 0 8px;color:var(--ink)">歐洲 34 天旅程圓滿完成</h2>
+        <p style="margin:0;color:var(--ink-soft);font-size:13.5px;line-height:1.6">2027.01.29 — 03.04 · 倫敦、巴塞隆納、巴黎與中歐五城（含 EN476 夜車）完整紀錄已保留於各分頁。</p>
+      </section>`;
+  }
+
+  $("#page-home").innerHTML = `
+    ${statusHtml}
+    <div class="eu-intro">
+      <div>
+        <h1>歐洲冬旅</h1>
+        <p class="eu-sub">2027.01.29 — 03.04 · 7 國</p>
+      </div>
+      ${countHtml}
+    </div>
+    ${bodyHtml}`;
+  updateOfflineNote();
+}
+
+function updateOfflineNote() {
+  const el = $("#offline-note"); if (!el) return;
+  const txt = $("#offline-text");
+  if (navigator.onLine) {
+    el.hidden = true;
+    el.classList.remove("off");
+    if (txt) txt.textContent = "";
+  } else {
+    el.hidden = false;
+    el.classList.add("off");
+    if (txt) txt.textContent = "目前離線中 · 顯示已存於裝置的行程內容";
+  }
+}
+
+/* ===== PLAN & A+B DUAL-MODE DAILY MAP (IN HELPER DRAWER #mapsheet) ===== */
+let selDay = 0;
+const CE_CITY_LIST = ["bud", "vie", "szg", "prg", "ck", "night"];
+const isCeDay = d => !!(d && (d.date >= "2027-02-13" || CE_CITY_LIST.includes(d.cityClass)));
+const activeDays = () => allTripDays();
+const activeSelIdx = () => {
+  const list = activeDays();
+  return Math.max(0, Math.min(selDay, list.length - 1));
+};
+const activeDay = () => activeDays()[activeSelIdx()];
+function setActiveSelIdx(i) {
+  const list = activeDays();
+  selDay = Math.max(0, Math.min(i, list.length - 1));
+}
+function hotelOrDraftForDay(day) {
+  if (!day) return null;
+  if (CE_CITY_LIST.includes(day.cityClass) && DATA.centralEurope && DATA.centralEurope.hotelsDraft) {
+    const lookupClass = day.cityClass === "night" ? "bud" : day.cityClass;
+    const h = DATA.centralEurope.hotelsDraft.find(x => x.cityClass === lookupClass);
+    return h ? Object.assign({}, h, { name: h.city + "｜" + h.zone, isDraft: true }) : null;
+  }
+  const h = hotelForNight(day.date) || DATA.hotels.find(x => x.cityClass === day.cityClass);
+  return h ? Object.assign({}, h, { isDraft: false }) : null;
+}
+const isMapExcludedDay = d => !!(d && d.label === "D34");
+const isAirportDepartDay = d => !!(d && d.label === "D33");
+const isHallstattDay = d => !!(d && d.label === "D17");
+const mapTargetDay = (day, daysList) => (day && day.label === "D34") ? (daysList.find(d => d.label === "D33") || day) : day;
+const cleanUiText = s => String(s || "").replace(/\u{1F6CC}\s*/gu, "").trim();
+let dayMapMode = "svg"; // "svg" (Mode A: True-Coordinate Geographic SVG) | "real" (Mode B: OpenStreetMap)
+let realMapLayers = { route: true, marts: false, food: true, toilets: false };
+let planExpandAll = false;
+let leafletMap = null;
+let leafletLoading = false;
+
+// Real-world geographic polylines (lat, lng) for rivers, coastlines & avenues
+const GEO_FEATURES = {
+  lon: {
+    riverName: "River Thames 泰晤士河",
+    riverColor: "#BDE3F7",
+    riverStroke: "#6CB4DC",
+    river: [
+      [51.4860, -0.1320], [51.4945, -0.1255], [51.5007, -0.1238], [51.5055, -0.1205],
+      [51.5082, -0.1145], [51.5100, -0.1040], [51.5100, -0.0984], [51.5086, -0.0910],
+      [51.5076, -0.0865], [51.5055, -0.0754], [51.5042, -0.0660]
+    ]
+  },
+  bcn: {
+    riverName: "Mediterranean 地中海海岸",
+    riverColor: "#C5ECFA",
+    riverStroke: "#68B9D8",
+    river: [
+      [41.3660, 2.1740], [41.3745, 2.1805], [41.3775, 2.1885], [41.3845, 2.1960], [41.3960, 2.2080]
+    ],
+    avenues: [
+      { name: "Gran Via 格蘭維亞大道", pts: [[41.3710, 2.1420], [41.3752, 2.1490], [41.3888, 2.1700], [41.4030, 2.1910]] },
+      { name: "Passeig de Gràcia", pts: [[41.3870, 2.1700], [41.3917, 2.1649], [41.3975, 2.1590], [41.4020, 2.1540]] },
+      { name: "Av. Diagonal", pts: [[41.3910, 2.1400], [41.3975, 2.1590], [41.4035, 2.1744], [41.4100, 2.1920]] }
+    ]
+  },
+  par: {
+    riverName: "La Seine 塞納河",
+    riverColor: "#CBE0FF",
+    riverStroke: "#769CE8",
+    river: [
+      [48.8360, 2.2680], [48.8465, 2.2790], [48.8565, 2.2915], [48.8632, 2.3025],
+      [48.8632, 2.3145], [48.8605, 2.3266], [48.8578, 2.3375], [48.8530, 2.3499],
+      [48.8485, 2.3615], [48.8425, 2.3735]
+    ]
+  },
+  bud: {
+    riverName: "Duna 多瑙河",
+    riverColor: "#BDEAE0",
+    riverStroke: "#4CA390",
+    river: [
+      [47.5210, 19.0445], [47.5105, 19.0432], [47.5030, 19.0422],
+      [47.4980, 19.0458], [47.4908, 19.0510], [47.4840, 19.0575], [47.4765, 19.0640]
+    ]
+  },
+  vie: {
+    riverName: "Donaukanal 多瑙運河",
+    riverColor: "#D6ECF7",
+    riverStroke: "#6CB4DC",
+    river: [
+      [48.2250, 16.3650], [48.2185, 16.3730], [48.2120, 16.3820], [48.2060, 16.3890]
+    ],
+    avenues: [
+      { name: "Ringstraße 環城大道", pts: [[48.2165, 16.3655], [48.2100, 16.3585], [48.2030, 16.3690], [48.2060, 16.3785], [48.2125, 16.3805]] }
+    ]
+  },
+  szg: {
+    riverName: "Salzach 薩爾斯河",
+    riverColor: "#C5E4FA",
+    riverStroke: "#5899D2",
+    river: [
+      [47.8135, 13.0315], [47.8072, 13.0385], [47.8022, 13.0448], [47.7960, 13.0505]
+    ]
+  },
+  prg: {
+    riverName: "Vltava 伏爾塔瓦河",
+    riverColor: "#C5E6F9",
+    riverStroke: "#5E9ED4",
+    river: [
+      [50.0620, 14.4140], [50.0725, 14.4135], [50.0815, 14.4125],
+      [50.0865, 14.4105], [50.0915, 14.4150], [50.0942, 14.4265]
+    ]
+  },
+  ck: {
+    riverName: "Vltava 伏爾塔瓦河（ČK 曲流）",
+    riverColor: "#C5E6F9",
+    riverStroke: "#5E9ED4",
+    river: [
+      [48.8075, 14.3110], [48.8095, 14.3135], [48.8092, 14.3168],
+      [48.8112, 14.3182], [48.8124, 14.3156], [48.8118, 14.3125],
+      [48.8135, 14.3122], [48.8152, 14.3155]
+    ]
+  },
+  night: {
+    riverName: "Duna 多瑙河（EN 476 出發端）",
+    riverColor: "#BDEAE0",
+    riverStroke: "#4CA390",
+    river: [
+      [47.5210, 19.0445], [47.5105, 19.0432], [47.5030, 19.0422],
+      [47.4980, 19.0458], [47.4908, 19.0510], [47.4840, 19.0575], [47.4765, 19.0640]
+    ]
+  }
+};
+
+function googleFullRouteUrl(day) {
+  const daysList = activeDays();
+  const targetDay = mapTargetDay(day, daysList);
+  const euroEvents = (targetDay.events || []).filter(e => !e.lat || e.lat > 35);
+  const pts = euroEvents.map(e => e.mapq || e.short).filter(Boolean);
+  if (!pts.length) return mapUrl(targetDay.city);
+  if (pts.length === 1) return mapUrl(pts[0]);
+  const origin = encodeURIComponent(pts[0]);
+  const dest = encodeURIComponent(pts[pts.length - 1]);
+  const middle = pts.slice(1, -1).slice(0, 8).map(encodeURIComponent).join("|");
+  return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}${middle ? "&waypoints=" + middle : ""}&travelmode=transit`;
+}
+
+function shortMartName(name) {
+  return String(name || "").split("（")[0].replace(/大型生鮮超市|大型旗艦超市|大型兩層樓超市|大型超市|家樂福便利超市|精品便利超市|有機超市|超市/g, "").trim() || name.slice(0, 10);
+}
+function shortMartWalk(w) {
+  const p = String(w || "").split("·")[0].replace(/步行約?|約/g, "").trim();
+  const m = p.match(/\d+(?:–\d+)?\s*分(?:鐘)?/);
+  if (m) return m[0].replace(/鐘$/, "");
+  return /直達|直結|對面|站內|樓下/.test(p) ? "站旁" : p.slice(0, 6);
+}
+
+// Separate local cluster stops from long-haul transit stops (>8.5km from primary cluster), and completely exclude Taiwan airport (lat < 35)
+function partitionDayStops(day, hotel) {
+  const daysList = activeDays();
+  const targetDay = mapTargetDay(day, daysList);
+  // Filter out Taiwan airport (lat < 35) so first/last flight days only show European destination/departure
+  const all = (targetDay.events || [])
+    .map((ev, idx) => ({ ev, idx }))
+    .filter(x => x.ev.lat && x.ev.lng && x.ev.lat > 35);
+  if (!all.length) return { local: [], transit: [] };
+
+  // On airport departure day (main D15 / CE D33), keep all European city + airport stops on the main map
+  if (isAirportDepartDay(targetDay)) {
+    return { local: all, transit: [] };
+  }
+
+  // Determine cluster center: for suburban day-trips (D4 Oxford, D13 MSM, D14 DLP, CE D17 Hallstatt), anchor on destination cluster
+  let anchorLat = hotel ? hotel.lat : all[all.length - 1].ev.lat;
+  let anchorLng = hotel ? hotel.lng : all[all.length - 1].ev.lng;
+
+  if (targetDay.label === "D4") { anchorLat = 51.7528; anchorLng = -1.2568; } // Oxford Old Town
+  else if (targetDay.label === "D13") { anchorLat = 48.6358; anchorLng = -1.5112; } // Mont Saint-Michel
+  else if (targetDay.label === "D14") { anchorLat = 48.8712; anchorLng = 2.7785; } // Disneyland Paris
+  else if (isHallstattDay(targetDay)) { anchorLat = 47.5635; anchorLng = 13.6525; } // Hallstatt Lake
+
+  const local = [];
+  const transit = [];
+  all.forEach(item => {
+    // On D5 (London LGW -> Barcelona BCN), keep BCN stops in focus
+    if (targetDay.label === "D5" && item.ev.lat > 48) {
+      transit.push(item);
+      return;
+    }
+    const d = haversineM(anchorLat, anchorLng, item.ev.lat, item.ev.lng);
+    if (d <= 8500) local.push(item);
+    else transit.push(item);
+  });
+
+  if (!local.length) return { local: all, transit: [] };
+  return { local, transit, anchorLat, anchorLng };
+}
+
+function renderGeoSvgMap(day, hotel, focusHotelOnly = false) {
+  const W = 680, H = 440;
+  const daysList = activeDays();
+  const targetDay = mapTargetDay(day, daysList);
+  const targetHotel = hotel || hotelOrDraftForDay(targetDay);
+  const { local, transit } = partitionDayStops(targetDay, targetHotel);
+  const showHotel = targetHotel && targetHotel.lat && targetHotel.lng && (focusHotelOnly || !local.length || haversineM(local[0].ev.lat, local[0].ev.lng, targetHotel.lat, targetHotel.lng) <= 35000);
+  const isWideSuburbDay = isAirportDepartDay(targetDay) && !focusHotelOnly;
+
+  // Collect all geographic points to frame the true-scale bounding box
+  const framePts = [];
+  if (showHotel) framePts.push({ lat: targetHotel.lat, lng: targetHotel.lng });
+  if (realMapLayers.marts && showHotel && targetHotel.supermarkets && !isWideSuburbDay) {
+    targetHotel.supermarkets.forEach(m => { if (m.lat && m.lng) framePts.push({ lat: m.lat, lng: m.lng }); });
+  }
+  if (!focusHotelOnly || !framePts.length) {
+    local.forEach(x => framePts.push({ lat: x.ev.lat, lng: x.ev.lng }));
+  }
+  if (!framePts.length && targetHotel) framePts.push({ lat: targetHotel.lat, lng: targetHotel.lng });
+
+  const lats = framePts.map(p => p.lat);
+  const lngs = framePts.map(p => p.lng);
+  let minLat = Math.min(...lats), maxLat = Math.max(...lats);
+  let minLng = Math.min(...lngs), maxLng = Math.max(...lngs);
+
+  const centerLat = (minLat + maxLat) / 2;
+  const centerLng = (minLng + maxLng) / 2;
+  const cosLat = Math.cos((centerLat * Math.PI) / 180);
+
+  // Ensure a minimum span (~380m) so single-neighborhood maps don't over-magnify
+  let spanLat = Math.max(maxLat - minLat, 0.0036);
+  let spanLng = Math.max(maxLng - minLng, 0.0036 / cosLat);
+
+  const topPad = transit.length ? 84 : 52;
+  const botPad = 54, sidePad = 68;
+  const drawW = W - sidePad * 2;
+  const drawH = H - topPad - botPad;
+
+  // True Equirectangular aspect ratio lock (1 meter North == 1 meter East on screen!)
+  const metersPerDegLat = 111320;
+  const metersPerDegLng = 111320 * cosLat;
+  const widthM = spanLng * metersPerDegLng * 1.28;
+  const heightM = spanLat * metersPerDegLat * 1.28;
+  const pxPerMeter = Math.min(drawW / widthM, drawH / heightM);
+
+  const midX = sidePad + drawW / 2;
+  const midY = topPad + drawH / 2;
+
+  function project(lat, lng) {
+    const dxM = (lng - centerLng) * metersPerDegLng;
+    const dyM = (lat - centerLat) * metersPerDegLat;
+    return [
+      Math.round((midX + dxM * pxPerMeter) * 10) / 10,
+      Math.round((midY - dyM * pxPerMeter) * 10) / 10
+    ];
+  }
+
+  // 1. Project true geographic river / coastline / avenues
+  let geoBg = "";
+  const feat = isHallstattDay(targetDay) ? {
+    riverName: "Hallstätter See 哈修塔特湖",
+    riverColor: "#C5E8FA",
+    riverStroke: "#5899D2",
+    river: [[47.5730, 13.6550], [47.5655, 13.6525], [47.5620, 13.6520], [47.5565, 13.6560], [47.5515, 13.6615]]
+  } : GEO_FEATURES[targetDay.cityClass];
+  if (feat && feat.river) {
+    const rPts = feat.river.map(([la, ln]) => project(la, ln));
+    const dStr = rPts.map((p, i) => (i === 0 ? `M ${p[0]} ${p[1]}` : `L ${p[0]} ${p[1]}`)).join(" ");
+    // Find a visible point along the river for the label
+    const vis = rPts.find(p => p[0] > 70 && p[0] < W - 90 && p[1] > topPad + 15 && p[1] < H - botPad - 15) || rPts[Math.floor(rPts.length / 2)];
+    geoBg += `
+      <path d="${dStr}" stroke="${feat.riverColor}" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.75"/>
+      <path d="${dStr}" stroke="${feat.riverStroke}" stroke-width="2" stroke-dasharray="6 6" stroke-linecap="round" fill="none" opacity="0.85"/>
+      ${vis ? `<text x="${vis[0]}" y="${vis[1] + 4}" text-anchor="middle" fill="#3B6E8C" font-size="10.5" font-weight="900" opacity="0.85">${esc(feat.riverName)}</text>` : ""}`;
+  }
+  if (feat && feat.avenues) {
+    feat.avenues.forEach(av => {
+      const aPts = av.pts.map(([la, ln]) => project(la, ln));
+      const dStr = aPts.map((p, i) => (i === 0 ? `M ${p[0]} ${p[1]}` : `L ${p[0]} ${p[1]}`)).join(" ");
+      geoBg += `<path d="${dStr}" stroke="#EFE0CE" stroke-width="8" stroke-linecap="round" fill="none" opacity="0.85"/>`;
+    });
+  }
+
+  // 2. Group local stops within 42m (or 450m on D3/D15 wide suburb/airport route) so identical locations merge into one badge
+  const mergeRadiusM = isWideSuburbDay ? 450 : 42;
+  const stopGroups = [];
+  const routePolyPts = [];
+  const d1Waypoints = targetDay.label === "D1" ? [
+    { lat: 51.5095, lng: -0.0985, label: "千禧橋", move: "過橋往南岸" },
+    { lat: 51.5055, lng: -0.0905, label: "Borough Market 午餐", move: "河岸步行" },
+    { lat: 51.5079, lng: -0.0877, label: "倫敦橋 London Bridge", move: "步行過橋" }
+  ] : [];
+  local.forEach(({ ev, idx }) => {
+    if (targetDay.label === "D1" && idx === 4) {
+      d1Waypoints.forEach(wp => {
+        const [wx, wy] = project(wp.lat, wp.lng);
+        routePolyPts.push({ x: wx, y: wy, ev: { move: wp.move }, idx: -1, isWp: true, wp });
+      });
+    }
+    const [px, py] = project(ev.lat, ev.lng);
+    routePolyPts.push({ x: px, y: py, ev, idx });
+    const g = stopGroups.find(item => haversineM(item.lat, item.lng, ev.lat, ev.lng) < mergeRadiusM);
+    if (g) {
+      g.nums.push(idx + 1);
+      g.evs.push({ ev, idx });
+    } else {
+      stopGroups.push({ lat: ev.lat, lng: ev.lng, x: px, y: py, nums: [idx + 1], evs: [{ ev, idx }] });
+    }
+  });
+
+  // 3. Build true geographic route polyline + directional arrows + segment distance/move badges
+  const CITY_HEX = { lon: "#E0485A", bcn: "#F26B3A", par: "#5B66E2", bud: "#1E7A66", vie: "#C47A1C", szg: "#2F75B5", prg: "#B9465D", ck: "#9E342D", night: "#374164", tpe: "#143451" };
+  const strokeColor = CITY_HEX[targetDay.cityClass] || "#5B66E2";
+  let routeSvg = "";
+  let segLabelsSvg = "";
+  if (realMapLayers.route && routePolyPts.length > 1 && !focusHotelOnly) {
+    const dRoute = routePolyPts.map((p, i) => (i === 0 ? `M ${p.x} ${p.y}` : `L ${p.x} ${p.y}`)).join(" ");
+    routeSvg = `
+      <path d="${dRoute}" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <path d="${dRoute}" stroke="${strokeColor}" stroke-width="3.5" stroke-dasharray="7 6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
+
+    routePolyPts.forEach((p, i) => {
+      if (i === 0) return;
+      const prev = routePolyPts[i - 1];
+      const distPx = Math.hypot(p.x - prev.x, p.y - prev.y);
+      if (distPx < 58) return; // only label segments long enough to be clean
+      const mx = Math.round((prev.x + p.x) / 2);
+      const my = Math.round((prev.y + p.y) / 2);
+      const moveTxt = p.ev.move || "";
+      if (moveTxt) {
+        const bw = Math.max(54, moveTxt.length * 9.5 + 14);
+        segLabelsSvg += `
+          <g transform="translate(${mx}, ${my})">
+            <rect x="${-bw / 2}" y="-9" width="${bw}" height="18" rx="9" fill="#FFFDF9" stroke="#DFC3A8" stroke-width="1.3"/>
+            <text x="0" y="3.5" text-anchor="middle" fill="#8C583A" font-size="9.5" font-weight="800">${esc(moveTxt)}</text>
+          </g>`;
+      }
+    });
+  }
+
+  // 4. Label collision-avoidance solver: pin dot stays at exact (x, y), label pill is placed at best non-overlapping offset
+  const occupiedBoxes = [];
+  function placeLabelBox(px, py, w, h, preferDir = 0) {
+    // Candidate offsets around the true pin coordinate (px, py)
+    const candidates = [
+      { dx: 0, dy: -26 },     // top
+      { dx: 0, dy: 28 },      // bottom
+      { dx: w / 2 + 16, dy: 4 },  // right
+      { dx: -w / 2 - 16, dy: 4 }, // left
+      { dx: w / 2 + 12, dy: -20 }, // top-right
+      { dx: -w / 2 - 12, dy: -20 },// top-left
+      { dx: w / 2 + 12, dy: 22 },  // bottom-right
+      { dx: -w / 2 - 12, dy: 22 }, // bottom-left
+      { dx: 0, dy: -46 },     // higher top
+      { dx: 0, dy: 48 }       // lower bottom
+    ];
+    const ordered = [...candidates.slice(preferDir), ...candidates.slice(0, preferDir)];
+    let best = ordered[0];
+    let minPenalty = Infinity;
+
+    for (const c of ordered) {
+      const cx = px + c.dx;
+      const cy = py + c.dy;
+      const box = { x1: cx - w / 2 - 3, y1: cy - h / 2 - 2, x2: cx + w / 2 + 3, y2: cy + h / 2 + 2 };
+      let penalty = 0;
+      if (box.x1 < 8) penalty += (8 - box.x1) * 5;
+      if (box.x2 > W - 8) penalty += (box.x2 - (W - 8)) * 5;
+      if (box.y1 < topPad - 10) penalty += (topPad - 10 - box.y1) * 5;
+      if (box.y2 > H - 36) penalty += (box.y2 - (H - 36)) * 5;
+      for (const ob of occupiedBoxes) {
+        const ox = Math.max(0, Math.min(box.x2, ob.x2) - Math.max(box.x1, ob.x1));
+        const oy = Math.max(0, Math.min(box.y2, ob.y2) - Math.max(box.y1, ob.y1));
+        if (ox > 0 && oy > 0) penalty += ox * oy * 10;
+      }
+      if (penalty < minPenalty) {
+        minPenalty = penalty;
+        best = c;
+        if (penalty === 0) break;
+      }
+    }
+    const finalX = Math.max(w / 2 + 6, Math.min(W - w / 2 - 6, Math.round(px + best.dx)));
+    const finalY = Math.max(topPad - 4, Math.min(H - 38, Math.round(py + best.dy)));
+    occupiedBoxes.push({ x1: finalX - w / 2 - 2, y1: finalY - h / 2 - 2, x2: finalX + w / 2 + 2, y2: finalY + h / 2 + 2 });
+    return [finalX, finalY];
+  }
+
+  // Reserve pin circles first so labels don't cover other pins
+  stopGroups.forEach(g => occupiedBoxes.push({ x1: g.x - 16, y1: g.y - 16, x2: g.x + 16, y2: g.y + 16 }));
+
+  // 5. Render Hotel Pin (True coordinate)
+  let hotelSvg = "";
+  if (showHotel) {
+    const [hx, hy] = project(targetHotel.lat, targetHotel.lng);
+    occupiedBoxes.push({ x1: hx - 16, y1: hy - 16, x2: hx + 16, y2: hy + 16 });
+    const hText = targetHotel.isDraft ? "H 建議住區" : "H 今晚住宿";
+    const hw = 78;
+    const [hlx, hly] = placeLabelBox(hx, hy, hw, 20, 1);
+    hotelSvg = `
+      <g class="svg-map-node" onclick="zoomMapToHotel(event)">
+        <line x1="${hx}" y1="${hy}" x2="${hlx}" y2="${hly}" stroke="#E0485A" stroke-width="1.5" stroke-dasharray="2 2"/>
+        <circle cx="${hx}" cy="${hy}" r="14" fill="#E0485A" stroke="#3B2D28" stroke-width="2.2"/>
+        <text x="${hx}" y="${hy + 4.5}" text-anchor="middle" fill="#FFFFFF" font-size="12" font-weight="900">H</text>
+        <g transform="translate(${hlx}, ${hly})">
+          <rect x="${-hw / 2}" y="-10" width="${hw}" height="20" rx="10" fill="#FFE6EB" stroke="#3B2D28" stroke-width="1.6"/>
+          <text x="0" y="4" text-anchor="middle" fill="#A61E34" font-size="10.5" font-weight="900">${hText}</text>
+        </g>
+      </g>`;
+  }
+
+  // 6. Render Supermarkets (True coordinates)
+  let martsSvg = "";
+  if (realMapLayers.marts && showHotel && targetHotel.supermarkets && !isWideSuburbDay) {
+    targetHotel.supermarkets.forEach((m, mi) => {
+      if (!m.lat || !m.lng) return;
+      const [mx, my] = project(m.lat, m.lng);
+      occupiedBoxes.push({ x1: mx - 12, y1: my - 12, x2: mx + 12, y2: my + 12 });
+      const sName = shortMartName(m.name);
+      const walkMin = shortMartWalk(m.walk);
+      const lbl = `${sName} (${walkMin})`;
+      const mw = Math.max(76, lbl.length * 8.5 + 16);
+      const [mlx, mly] = placeLabelBox(mx, my, mw, 19, (mi % 4) + 2);
+      martsSvg += `
+        <g class="svg-map-node" onclick="window.open('${mapUrl(m.mapq || m.addr)}','_blank')">
+          <line x1="${mx}" y1="${my}" x2="${mlx}" y2="${mly}" stroke="#B87D14" stroke-width="1.3" stroke-dasharray="2 2"/>
+          <circle cx="${mx}" cy="${my}" r="10.5" fill="#FFE29A" stroke="#3B2D28" stroke-width="1.8"/>
+          <circle cx="${mx}" cy="${my}" r="4" fill="#FF7B54"/>
+          <g transform="translate(${mlx}, ${mly})">
+            <rect x="${-mw / 2}" y="-9.5" width="${mw}" height="19" rx="9.5" fill="#FFF6D6" stroke="#3B2D28" stroke-width="1.4"/>
+            <text x="0" y="3.5" text-anchor="middle" fill="#5C3D00" font-size="10" font-weight="900">${esc(lbl)}</text>
+          </g>
+        </g>`;
+    });
+  }
+
+  // 7. Render Stop Nodes (True coordinates)
+  let stopsSvg = "";
+  if (realMapLayers.route && !focusHotelOnly) {
+    stopGroups.forEach((g, gi) => {
+      const numStr = g.nums.join("·");
+      const firstEv = g.evs[0].ev;
+      const firstIdx = g.evs[0].idx;
+      const label = firstEv.short || firstEv.title.slice(0, 8);
+      const timeShort = (firstEv.time || "").split("–")[0].trim();
+      const fullLbl = (timeShort && !label.startsWith(timeShort)) ? `${timeShort} ${label}` : label;
+      const lw = Math.max(88, fullLbl.length * 9.5 + 18);
+      const [lx, ly] = placeLabelBox(g.x, g.y, lw, 22, gi % 4);
+      const badgeW = numStr.length > 2 ? 34 : 26;
+      stopsSvg += `
+        <g class="svg-map-node" onclick="jumpToEventFromMap(${firstIdx}, event)" role="button" tabindex="0">
+          <line x1="${g.x}" y1="${g.y}" x2="${lx}" y2="${ly}" stroke="#3B2D28" stroke-width="1.6"/>
+          <rect x="${g.x - badgeW / 2}" y="${g.y - 13}" width="${badgeW}" height="26" rx="13" fill="${strokeColor}" stroke="#3B2D28" stroke-width="2.2"/>
+          <text x="${g.x}" y="${g.y + 4.5}" text-anchor="middle" fill="#FFFFFF" font-size="11.5" font-weight="900">${esc(numStr)}</text>
+          <g transform="translate(${lx}, ${ly})">
+            <rect x="${-lw / 2}" y="-11" width="${lw}" height="22" rx="11" fill="#FFFFFF" stroke="#3B2D28" stroke-width="1.7"/>
+            <text x="0" y="4" text-anchor="middle" fill="#3B2D28" font-size="10.8" font-weight="900">${esc(fullLbl)}</text>
+          </g>
+        </g>`;
+    });
+    routePolyPts.filter(p => p.isWp).forEach((p, wi) => {
+      const lbl = `5-${wi + 1} ${p.wp.label}`;
+      const lw = Math.max(82, lbl.length * 9 + 16);
+      const [lx, ly] = placeLabelBox(p.x, p.y, lw, 20, (wi + 1) % 4);
+      stopsSvg += `
+        <g class="svg-map-node" onclick="jumpToEventFromMap(4, event)" role="button" tabindex="0">
+          <line x1="${p.x}" y1="${p.y}" x2="${lx}" y2="${ly}" stroke="#E0485A" stroke-width="1.4" stroke-dasharray="2 2"/>
+          <circle cx="${p.x}" cy="${p.y}" r="8" fill="#FFF0F2" stroke="#E0485A" stroke-width="2.2"/>
+          <circle cx="${p.x}" cy="${p.y}" r="3.5" fill="#E0485A"/>
+          <g transform="translate(${lx}, ${ly})">
+            <rect x="${-lw / 2}" y="-10" width="${lw}" height="20" rx="10" fill="#FFF5F6" stroke="#E0485A" stroke-width="1.5"/>
+            <text x="0" y="3.8" text-anchor="middle" fill="#9E2031" font-size="10" font-weight="900">${esc(lbl)}</text>
+          </g>
+        </g>`;
+    });
+  }
+
+  // 8. Top Transit Banner if day has out-of-city flights / high-speed rail
+  let transitBanner = "";
+  if (transit.length) {
+    const tStr = transit.map(t => `(${t.idx + 1}) ${t.ev.short || t.ev.title.slice(0, 8)}`).join(" · ");
+    transitBanner = `
+      <g transform="translate(14, 12)">
+        <rect x="0" y="0" width="${W - 92}" height="30" rx="15" fill="#FFF3E6" stroke="#E8CBB1" stroke-width="1.5"/>
+        <text x="14" y="19" fill="#B8532A" font-size="11" font-weight="900">抵達／跨城起點：${esc(tStr)} › 進入下方市區真實比例地圖</text>
+      </g>`;
+  }
+
+  // 9. True North Compass Rose & True Metric Scale Bar
+  const rawScaleM = 90 / pxPerMeter;
+  const niceScales = [50, 100, 200, 300, 500, 1000, 2000, 3000, 5000, 10000];
+  const scaleM = niceScales.reduce((a, b) => Math.abs(b - rawScaleM) < Math.abs(a - rawScaleM) ? b : a, 200);
+  const scalePx = Math.round(scaleM * pxPerMeter);
+  const scaleTxt = scaleM >= 1000 ? (scaleM / 1000) + " km" : scaleM + " m";
+
+  const compassAndScale = `
+    <g transform="translate(${W - 42}, 34)" aria-label="指北針">
+      <circle cx="0" cy="0" r="20" fill="#FFFDF9" stroke="#3B2D28" stroke-width="1.8"/>
+      <polygon points="0,-14 -5,2 0,-2 5,2" fill="#E0485A"/>
+      <polygon points="0,14 -4,2 0,5 4,2" fill="#C9B8AA"/>
+      <text x="0" y="-16" text-anchor="middle" fill="#3B2D28" font-size="9.5" font-weight="900">N 北</text>
+    </g>
+    <g transform="translate(${W - scalePx - 24}, ${H - 22})" aria-label="真實比例尺">
+      <rect x="-8" y="-14" width="${scalePx + 16}" height="22" rx="8" fill="rgba(255,253,249,0.92)" stroke="#E5D0BC" stroke-width="1.2"/>
+      <line x1="0" y1="2" x2="${scalePx}" y2="2" stroke="#3B2D28" stroke-width="2.2"/>
+      <line x1="0" y1="-3" x2="0" y2="5" stroke="#3B2D28" stroke-width="2.2"/>
+      <line x1="${scalePx}" y1="-3" x2="${scalePx}" y2="5" stroke="#3B2D28" stroke-width="2.2"/>
+      <text x="${scalePx / 2}" y="-3" text-anchor="middle" fill="#3B2D28" font-size="10" font-weight="900">真實比例尺 ${scaleTxt}</text>
+    </g>`;
+
+  return `
+    <div class="svg-map-wrap">
+      <svg class="kawaii-map-svg" viewBox="0 0 ${W} ${H}" fill="none" aria-label="${esc(targetDay.label)} 真實經緯度方位手繪地圖">
+        <defs>
+          <pattern id="kgrid-${esc(targetDay.date)}" width="28" height="28" patternUnits="userSpaceOnUse">
+            <path d="M 28 0 L 0 0 0 28" fill="none" stroke="#F2E6D8" stroke-width="1"/>
+          </pattern>
+        </defs>
+        <rect width="${W}" height="${H}" rx="20" fill="#FFFDF9"/>
+        <rect width="${W}" height="${H}" rx="20" fill="url(#kgrid-${esc(targetDay.date)})"/>
+        ${geoBg}
+        ${routeSvg}
+        ${segLabelsSvg}
+        ${martsSvg}
+        ${hotelSvg}
+        ${stopsSvg}
+        ${transitBanner}
+        ${compassAndScale}
+        <g transform="translate(16, ${H - 12})">
+          <polygon points="5,-9 0,-1 10,-1" fill="#E0485A"/>
+          <text x="15" y="0" fill="#8C7365" font-size="10.5" font-weight="800">上北下南・左西右東（依真實 GPS 經緯度等比例投影）</text>
+        </g>
+      </svg>
+      <div class="svg-map-hint">${ICO.bulb} <b>真實相對位置投影：</b>點地圖上的編號圓點，會自動關閉地圖並跳到該行程卡片喔！</div>
+    </div>`;
+}
+
+function ensureLeafletLoaded(cb) {
+  if (window.L) { cb(); return; }
+  if (!document.getElementById("leaflet-css")) {
+    const link = document.createElement("link");
+    link.id = "leaflet-css";
+    link.rel = "stylesheet";
+    link.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+    document.head.appendChild(link);
+  }
+  if (leafletLoading) {
+    const check = setInterval(() => { if (window.L) { clearInterval(check); cb(); } }, 100);
+    return;
+  }
+  leafletLoading = true;
+  const s = document.createElement("script");
+  s.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+  s.onload = () => { leafletLoading = false; cb(); };
+  s.onerror = () => {
+    leafletLoading = false;
+    const box = document.getElementById("day-realmap");
+    if (box) box.innerHTML = `<div class="rm-loading">${ICO.bulb} 目前處於離線狀態無法載入外部街景圖磚，請切換回「手繪方位圖 (A)」離線地圖喔！</div>`;
+  };
+  document.body.appendChild(s);
+}
+
+function initRealDayMap(focusHotelOnly = false) {
+  if (dayMapMode !== "real") return;
+  const box = document.getElementById("day-realmap");
+  if (!box) return;
+  ensureLeafletLoaded(() => {
+    const container = document.getElementById("day-realmap");
+    if (!container) return;
+    if (leafletMap) { try { leafletMap.remove(); } catch (e) {} leafletMap = null; }
+    container.innerHTML = "";
+
+    const rawDay = activeDay();
+    const daysList = activeDays();
+    const day = mapTargetDay(rawDay, daysList);
+    const hotel = hotelOrDraftForDay(day);
+    const L = window.L;
+
+    leafletMap = L.map(container, { zoomControl: true, attributionControl: false });
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19
+    }).addTo(leafletMap);
+
+    const boundsPts = [];
+    const hotelPts = [];
+    const placed = [];
+
+    function resolveCoord(lat, lng) {
+      let rLat = lat, rLng = lng;
+      let attempt = 0;
+      while (placed.some(p => haversineM(rLat, rLng, p[0], p[1]) < 65) && attempt < 8) {
+        attempt++;
+        const angle = (attempt * Math.PI) / 4;
+        const radius = 0.00055 * Math.ceil(attempt / 2);
+        rLat = lat + Math.sin(angle) * radius * 0.75;
+        rLng = lng + Math.cos(angle) * radius;
+      }
+      placed.push([rLat, rLng]);
+      return [rLat, rLng];
+    }
+
+    if (hotel && hotel.lat && hotel.lng) {
+      const [hLat, hLng] = resolveCoord(hotel.lat, hotel.lng);
+      const hIcon = L.divIcon({
+        className: "k-map-divicon",
+        html: `<div class="km-pill-wrap"><div class="km-pin home"><span>H</span></div><span class="km-label home">${hotel.isDraft ? "建議住區" : "住宿小窩"}</span></div>`,
+        iconSize: [110, 34],
+        iconAnchor: [17, 17]
+      });
+      const hm = L.marker([hLat, hLng], { icon: hIcon, zIndexOffset: 950 }).addTo(leafletMap);
+      hm.bindPopup(`
+        <div class="km-popup">
+          <div class="kmp-tag">${hotel.isDraft ? "建議訂房區（待訂）" : "今晚住宿小窩"}</div>
+          <div class="kmp-title">${esc(hotel.name)}</div>
+          <div class="kmp-sub">${esc(hotel.addrEn || hotel.addrZh || "")}</div>
+          <a class="kmp-btn" target="_blank" rel="noopener" href="${mapUrl(hotel.mapq)}">Google 導航</a>
+        </div>`);
+      boundsPts.push([hLat, hLng]);
+      hotelPts.push([hLat, hLng]);
+    }
+
+    if (realMapLayers.route) {
+      const routeLatLngs = [];
+      // Filter out Taiwan airport (lat < 35)
+      const euroEvents = day.events.filter(ev => ev.lat && ev.lng && ev.lat > 35);
+      let listToPlot = euroEvents;
+      if (isCeDay(day)) {
+        const part = partitionDayStops(day, hotel);
+        if (part.local && part.local.length) listToPlot = part.local.map(x => x.ev);
+      } else {
+        const cityEvents = euroEvents.filter(ev => {
+          if (day.label === "D5" && ev.lat > 48) return false;
+          if (day.label === "D10" && ev.lat < 45) return false;
+          return true;
+        });
+        if (cityEvents.length) listToPlot = cityEvents;
+      }
+
+      const groups = [];
+      day.events.forEach((ev, idx) => {
+        if (!ev.lat || !ev.lng || ev.lat < 35) return; // Never draw Taiwan airport on Europe map
+        const inCity = listToPlot.includes(ev);
+        if (inCity) routeLatLngs.push([ev.lat, ev.lng]);
+        const existing = groups.find(g => haversineM(g.lat, g.lng, ev.lat, ev.lng) < 45);
+        if (existing) {
+          existing.nums.push(idx + 1);
+          existing.evs.push({ ev, idx });
+          if (inCity) existing.inCity = true;
+        } else {
+          groups.push({ lat: ev.lat, lng: ev.lng, nums: [idx + 1], evs: [{ ev, idx }], inCity });
+        }
+      });
+
+      groups.forEach(g => {
+        const [sLat, sLng] = resolveCoord(g.lat, g.lng);
+        const numLabel = g.nums.join("·");
+        const firstEv = g.evs[0].ev;
+        const shortTxt = firstEv.short || firstEv.title.slice(0, 7);
+        const sIcon = L.divIcon({
+          className: "k-map-divicon",
+          html: `<div class="km-pill-wrap"><div class="km-pin stop ${g.nums.length > 1 ? "multi" : ""}"><span>${esc(numLabel)}</span></div><span class="km-label stop">${esc(shortTxt)}</span></div>`,
+          iconSize: [130, 30],
+          iconAnchor: [15, 15]
+        });
+        const sm = L.marker([sLat, sLng], { icon: sIcon, zIndexOffset: 1000 - g.nums[0] }).addTo(leafletMap);
+        const popupRows = g.evs.map(({ ev, idx }) => `
+          <div style="padding:4px 0;border-bottom:1px dashed #EAD7C5">
+            <div class="kmp-tag">第 ${idx + 1} 站 · ${esc(ev.time)}</div>
+            <div class="kmp-title">${esc(ev.short || ev.title)}</div>
+            <div class="kmp-sub">${esc(ev.desc.slice(0, 55))}…</div>
+          </div>`).join("");
+        sm.bindPopup(`
+          <div class="km-popup">
+            ${popupRows}
+            <a class="kmp-btn" target="_blank" rel="noopener" href="${mapUrl(firstEv.mapq || firstEv.title)}">Google 導航</a>
+          </div>`);
+        if (g.inCity && !focusHotelOnly) boundsPts.push([sLat, sLng]);
+      });
+
+      if (routeLatLngs.length > 1) {
+        L.polyline(routeLatLngs, {
+          color: "#E65C2E",
+          weight: 4,
+          dashArray: "8, 8",
+          opacity: 0.9
+        }).addTo(leafletMap);
+      }
+    }
+
+    if (realMapLayers.marts && hotel && hotel.supermarkets) {
+      hotel.supermarkets.forEach(m => {
+        if (!m.lat || !m.lng) return;
+        const [mLat, mLng] = resolveCoord(m.lat, m.lng);
+        const walkMin = shortMartWalk(m.walk);
+        const sName = shortMartName(m.name);
+        const mIcon = L.divIcon({
+          className: "k-map-divicon",
+          html: `<div class="km-pill-wrap"><div class="km-pin mart">${ICO.cart}</div><span class="km-label mart">${esc(sName)} (${esc(walkMin)})</span></div>`,
+          iconSize: [140, 32],
+          iconAnchor: [16, 16]
+        });
+        const mm = L.marker([mLat, mLng], { icon: mIcon, zIndexOffset: 750 }).addTo(leafletMap);
+        mm.bindPopup(`
+          <div class="km-popup">
+            <div class="kmp-tag mart">${esc(m.walk)} · ${esc(m.type)}</div>
+            <div class="kmp-title">${esc(m.name)}</div>
+            <div class="kmp-sub">營業：${esc(m.hours)}<br>必買：${esc(m.best)}</div>
+            <a class="kmp-btn" target="_blank" rel="noopener" href="${mapUrl(m.mapq || m.addr)}">導航去這家超市</a>
+          </div>`);
+        hotelPts.push([mLat, mLng]);
+        if (focusHotelOnly) boundsPts.push([mLat, mLng]);
+      });
+    }
+
+    if (realMapLayers.food && DATA.food) {
+      DATA.food.filter(f => f.city === day.cityClass && f.lat && f.lng).forEach(f => {
+        const [fLat, fLng] = resolveCoord(f.lat, f.lng);
+        const sName = String(f.name || "").split(" (")[0].split(" — ")[0].slice(0, 12);
+        const fIcon = L.divIcon({
+          className: "k-map-divicon",
+          html: `<div class="km-pill-wrap"><div class="km-pin mart" style="background:#FFEDD5;border-color:#C2410C;color:#9A3412">${ICO.food}</div><span class="km-label mart" style="background:#FFF7ED;color:#9A3412;border-color:#FDBA74">${esc(sName)}</span></div>`,
+          iconSize: [140, 30],
+          iconAnchor: [15, 15]
+        });
+        const fm = L.marker([fLat, fLng], { icon: fIcon, zIndexOffset: 650 }).addTo(leafletMap);
+        fm.bindPopup(`
+          <div class="km-popup">
+            <div class="kmp-tag mart">${esc(f.type)}</div>
+            <div class="kmp-title">${esc(f.name)}</div>
+            <div class="kmp-sub">必點：${esc(f.dishes)}${f.note ? `<br>${esc(f.note)}` : ""}</div>
+            <a class="kmp-btn" target="_blank" rel="noopener" href="${mapUrl(f.name + " " + f.addr)}">Google 導航</a>
+          </div>`);
+      });
+    }
+
+    if (realMapLayers.toilets && DATA.toilets) {
+      DATA.toilets.filter(t => t.city === day.cityClass && t.lat && t.lng).forEach(t => {
+        const [tLat, tLng] = resolveCoord(t.lat, t.lng);
+        const tIcon = L.divIcon({
+          className: "k-map-divicon",
+          html: `<div class="km-pill-wrap"><div class="km-pin wc">${ICO.toilet}</div><span class="km-label wc">${esc(t.name.slice(0, 8))}</span></div>`,
+          iconSize: [120, 28],
+          iconAnchor: [14, 14]
+        });
+        const tm = L.marker([tLat, tLng], { icon: tIcon, zIndexOffset: 500 }).addTo(leafletMap);
+        tm.bindPopup(`
+          <div class="km-popup">
+            <div class="kmp-tag wc">${esc(t.cat)} · ${esc(t.fee)}</div>
+            <div class="kmp-title">${esc(t.name)}</div>
+            <div class="kmp-sub">${esc(t.note)}</div>
+            <a class="kmp-btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${t.lat},${t.lng}">導航去廁所</a>
+          </div>`);
+      });
+    }
+
+    const targetBounds = (focusHotelOnly && hotelPts.length) ? hotelPts : (boundsPts.length ? boundsPts : [[48.8566, 2.3522]]);
+    leafletMap.fitBounds(targetBounds, { padding: [42, 42], maxZoom: focusHotelOnly ? 16 : 15 });
+  });
+}
+
+/* ===== #mapsheet 旅途小幫手：當日動線地圖抽屜面板 ===== */
+let mapFocusHotelOnly = false;
+function ensureMapSheet() {
+  let sheet = document.getElementById("mapsheet");
+  if (sheet) return sheet;
+  sheet = document.createElement("div");
+  sheet.id = "mapsheet";
+  sheet.hidden = true;
+  document.body.appendChild(sheet);
+  sheet.addEventListener("click", e => {
+    if (e.target === sheet) closePanel();
+  });
+  return sheet;
+}
+
+window.openDayMap = function (mode, focusHotel) {
+  ensureMapSheet();
+  if (mode) dayMapMode = mode;
+  mapFocusHotelOnly = !!focusHotel;
+  openPanel("map", renderDayMapSheet);
+};
+window.setDayMapMode = function (m) {
+  dayMapMode = m;
+  mapFocusHotelOnly = false;
+  renderDayMapSheet();
+};
+window.setMapSheetDay = function (i) {
+  setActiveSelIdx(i);
+  mapFocusHotelOnly = false;
+  renderPlan();
+  renderDayMapSheet();
+};
+window.toggleMapLayer = function (k) {
+  realMapLayers[k] = !realMapLayers[k];
+  renderDayMapSheet();
+};
+window.zoomMapToHotel = function () {
+  mapFocusHotelOnly = !mapFocusHotelOnly;
+  realMapLayers.marts = true;
+  if (!activePanel || activePanel !== "map") {
+    openDayMap(dayMapMode, true);
+  } else {
+    renderDayMapSheet();
+  }
+};
+window.jumpToEventFromMap = function (idx) {
+  if (activePanel === "map") closePanel();
+  setTimeout(() => {
+    const el = document.getElementById("ev-card-" + idx);
+    if (el) {
+      const det = el.querySelector("details.event-detail");
+      if (det) det.open = true;
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.classList.remove("ev-flash");
+      void el.offsetWidth;
+      el.classList.add("ev-flash");
+    }
+  }, 120);
+};
+
+const ILLUS_MAPS = {
+  D1: "assets/img/map-d1.jpg"
+};
+let showRawSvgInsteadOfIllus = false;
+window.toggleIllusSvg = function () {
+  showRawSvgInsteadOfIllus = !showRawSvgInsteadOfIllus;
+  renderDayMapSheet();
+};
+window.openFullIllusMap = function (src, title) {
+  let lb = document.getElementById("illus-lightbox");
+  if (!lb) {
+    lb = document.createElement("div");
+    lb.id = "illus-lightbox";
+    lb.style.cssText = "position:fixed;inset:0;z-index:260;background:rgba(22,40,60,0.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;backdrop-filter:blur(6px)";
+    lb.addEventListener("click", e => { if (e.target === lb) lb.remove(); });
+    document.body.appendChild(lb);
+  }
+  lb.innerHTML = `
+    <div style="width:100%;max-width:960px;display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;color:#FFF9F2;font-weight:800;font-size:15px;padding:0 6px">
+      <span>${esc(title)}（雙指可縮放檢視）</span>
+      <button type="button" onclick="document.getElementById('illus-lightbox').remove()" style="border:1.5px solid rgba(255,255,255,0.4);background:#B53724;color:#FFF;border-radius:99px;padding:6px 14px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:4px">${ICO.close} <span>關閉</span></button>
+    </div>
+    <div style="width:100%;max-width:960px;max-height:84dvh;overflow:auto;border-radius:16px;border:2px solid #FFFDF9;background:#FFFDF9;box-shadow:0 12px 40px rgba(0,0,0,0.45)">
+      <img src="${esc(src)}" alt="${esc(title)}" style="width:100%;height:auto;display:block">
+    </div>`;
+};
+
+function renderDayMapSheet() {
+  const sheet = document.getElementById("mapsheet");
+  if (!sheet || sheet.hidden) return;
+  const daysList = activeDays();
+  const rawDay = activeDay();
+  const day = mapTargetDay(rawDay, daysList);
+  const hotel = hotelOrDraftForDay(day);
+  const martsCount = hotel && hotel.supermarkets && !isAirportDepartDay(day) ? hotel.supermarkets.length : 0;
+  const euroEvents = day.events.map((ev, i) => ({ ev, i })).filter(x => !x.ev.lat || x.ev.lat > 35);
+  const illusSrc = ILLUS_MAPS[day.label];
+
+  const dayChips = daysList.map((d, i) => isMapExcludedDay(d) ? "" : `
+    <button type="button" class="chip ${d.label === day.label ? "on" : ""}" onclick="setMapSheetDay(${i})">${esc(d.label)} ${esc(d.date.slice(5).replace("-", "/"))}</button>
+  `).join("");
+
+  const stopPills = euroEvents.map(({ ev, i }) => `
+    <button type="button" class="dm-stop-pill" onclick="jumpToEventFromMap(${i}, event)">
+      <span class="dm-num">${i + 1}</span>
+      <span>${esc(ev.short || ev.title.slice(0, 8))}</span>
+    </button>`).join("");
+
+  const cleanCity = day.label === "D1" ? "倫敦抵達" : cleanUiText(day.city);
+
+  const modeAContent = (illusSrc && !showRawSvgInsteadOfIllus && !mapFocusHotelOnly) ? `
+    <div class="svg-map-wrap" style="padding:10px">
+      <div style="position:relative;cursor:zoom-in" onclick="openFullIllusMap('${esc(illusSrc)}', '${esc(day.label)} ${esc(cleanCity)} 方位插畫圖')">
+        <img src="${esc(illusSrc)}" alt="${esc(day.label)} 方位插畫圖" style="width:100%;height:auto;display:block;border-radius:12px;border:1px solid var(--line)">
+        <span style="position:absolute;right:10px;bottom:10px;background:rgba(22,40,60,0.82);color:#FFFDF9;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:700;backdrop-filter:blur(4px)">點擊全螢幕放大</span>
+      </div>
+      <div class="svg-map-hint" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <span>點圖片可放大，或點下方站點跳轉至行程卡片。</span>
+        <button type="button" class="rm-chip" onclick="toggleIllusSvg()">切換互動座標圖</button>
+      </div>
+    </div>
+  ` : `
+    ${illusSrc ? `<div style="margin-bottom:8px;text-align:right"><button type="button" class="rm-chip gold" onclick="mapFocusHotelOnly=false;showRawSvgInsteadOfIllus=false;renderDayMapSheet()">切回方位插畫圖</button></div>` : ""}
+    ${renderGeoSvgMap(day, hotel, mapFocusHotelOnly)}
+  `;
+
+  sheet.innerHTML = `
+    <div class="fs-panel" role="dialog" aria-modal="true" aria-label="當日動線與周邊地圖">
+      <div class="fs-head">
+        <div>
+          <span class="eyebrow">DAILY ROUTE MAP</span>
+          <div class="fs-title">${esc(day.label)} · ${esc(cleanCity)}</div>
+        </div>
+        <button class="fs-close" onclick="closePanel()" aria-label="關閉">${ICO.close}</button>
+      </div>
+
+      <div class="fs-chips" aria-label="切換天數">${dayChips}</div>
+
+      <div class="seg fs-seg">
+        <button type="button" class="${dayMapMode === "svg" ? "sel" : ""}" onclick="setDayMapMode('svg')">手繪方位圖（離線）</button>
+        <button type="button" class="${dayMapMode === "real" ? "sel" : ""}" onclick="setDayMapMode('real')">真實地圖（可縮放）</button>
+      </div>
+
+      <div class="fs-list" style="padding-top:2px">
+        <div class="rm-toolbar" style="margin-bottom:8px">
+          <button type="button" class="rm-chip ${realMapLayers.route ? "on" : ""}" onclick="toggleMapLayer('route')">路線 (${euroEvents.length})</button>
+          ${martsCount ? `<button type="button" class="rm-chip ${realMapLayers.marts ? "on" : ""}" onclick="toggleMapLayer('marts')">超市 (${martsCount})</button>` : ""}
+          ${dayMapMode === "real" ? `<button type="button" class="rm-chip ${realMapLayers.food ? "on" : ""}" onclick="toggleMapLayer('food')">美食</button>` : ""}
+          ${dayMapMode === "real" ? `<button type="button" class="rm-chip ${realMapLayers.toilets ? "on" : ""}" onclick="toggleMapLayer('toilets')">廁所</button>` : ""}
+          ${hotel && !isAirportDepartDay(day) ? `<button type="button" class="rm-chip ${mapFocusHotelOnly ? "on" : "gold"}" onclick="zoomMapToHotel(event)">${mapFocusHotelOnly ? "顯示全日" : hotel.isDraft ? "住區與超市" : "住宿與超市"}</button>` : ""}
+        </div>
+
+        ${dayMapMode === "svg" ? modeAContent : `
+          <div class="realmap-wrap">
+            <div id="day-realmap" class="day-realmap" style="height:360px" aria-label="真實街景互動地圖">
+              <div class="rm-loading">載入地圖圖資中…</div>
+            </div>
+            <div class="rm-legend">
+              <span><i class="lg-dot stop"></i>今日行程 (${euroEvents.length}站)</span>
+              <span><i class="lg-dot home"></i>${hotel && hotel.isDraft ? "建議住區" : "今晚住宿"}</span>
+              ${martsCount ? `<span><i class="lg-dot mart"></i>周邊超市 (${martsCount}間)</span>` : ""}
+              <span><i class="lg-dot wc"></i>廁所</span>
+            </div>
+          </div>
+        `}
+
+        <div style="font-size:12.5px;font-weight:700;color:var(--ink-soft);margin-top:12px">點選站點跳轉至行程卡片</div>
+        <div class="dm-stops-bar" aria-label="站點快速跳轉">${stopPills}</div>
+
+        <div class="dm-actions" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+          <a class="abtn primary sm-btn" style="flex:1;min-width:200px" target="_blank" rel="noopener" href="${googleFullRouteUrl(day)}">${ICO.map} <span>在 Google Maps 開啟今日路線</span></a>
+        </div>
+      </div>
+    </div>`;
+
+  if (dayMapMode === "real") setTimeout(() => initRealDayMap(mapFocusHotelOnly), 35);
+}
+
+window.openCeBranch = idx => {
+  planExpandAll = false;
+  const target = 14 + (typeof idx === "number" ? idx : 0);
+  setActiveSelIdx(target);
+  const activePlan = $("#page-plan") && $("#page-plan").classList.contains("active");
+  if (activePlan) {
+    renderPlan();
+    window.scrollTo({ top: 0 });
+  } else {
+    go("plan", target);
+  }
+};
+window.selectActiveDay = i => {
+  planExpandAll = false;
+  setActiveSelIdx(i);
+  renderPlan();
+  window.scrollTo({ top: 0 });
+};
+
+function ceStayDraftHTML(day) {
+  if (!day || day.label === "D34" || day.cityClass === "tpe") return "";
+  if (day.cityClass === "night") {
+    return `
+    <div class="hotelblock flat ce-draft">
+      <div class="hb-label">今晚住宿 / 移動 · EuroNight EN 476 臥鋪夜車</div>
+      <div class="hb-name">EN 476 &quot;Metropol&quot; 兩人獨立臥鋪包廂</div>
+      <div class="ce-draft-meta">
+        <span class="badge night">02/25–26 · 夜車 1 晚</span>
+        <span class="badge gold">理想 約 NT$6,000（雙人包廂）</span>
+        <span class="badge red">上限 約 NT$8,500（含跨國移動）</span>
+      </div>
+      <div class="hb-addr">布達佩斯 → 布拉格（開賣前 60–90 天於 ČD／MÁV 查詢訂票，發車站依電子票載 Nyugati 或 Keleti 為準）<br><span class="hb-en">${ICO.pin} Budapest → Praha hlavní nádraží (EuroNight EN 476)</span></div>
+      <div class="ce-draft-rules">Sleeper Double 兩人獨立包廂（是否含早餐以實際訂票方案為準）。進包廂後扣上內門鎖，貴重護照證件貼身保管。</div>
+      <div class="btnrow">
+        <a class="abtn primary" target="_blank" rel="noopener" href="${mapUrl("Budapest-Nyugati Station")}">${ICO.map} <span>查看車站位置</span></a>
+        <button class="abtn" type="button" onclick="go('orders','sec-ce')"><span>查看中歐夜車預算</span></button>
+      </div>
+    </div>`;
+  }
+  const ce = DATA.centralEurope || {};
+  const list = ce.hotelsDraft || [];
+  const h = list.find(x => x.cityClass === day.cityClass);
+  if (!h) return "";
+  const stayLabel = day.label === "D33"
+    ? "布拉格退房與返程提醒"
+    : "建議住區與預算參考 · " + esc(cleanUiText(day.stay || h.city));
+  return `
+    <div class="hotelblock flat ce-draft">
+      <div class="hb-label">${stayLabel}</div>
+      <div class="hb-name">${esc(h.city)}｜${esc(h.zone)}</div>
+      <div class="ce-draft-meta">
+        <span class="badge ${h.cityClass}">${esc(h.nights)} · ${esc(h.dates)}</span>
+        <span class="badge gold">理想 ${esc(h.idealNight)}/晚（${esc(h.idealTotal)}）</span>
+        <span class="badge red">上限 ${esc(h.maxNight)}/晚（${esc(h.maxTotal)}）</span>
+      </div>
+      <div class="hb-addr">${esc(h.addrZh)}<br><span class="hb-en">${ICO.pin} ${esc(h.addrEn)}</span></div>
+      <div class="ce-draft-rules">${esc(h.rules)}</div>
+      <div class="btnrow">
+        <a class="abtn primary" target="_blank" rel="noopener" href="${mapUrl(h.mapq)}">${ICO.map} <span>Google 地圖看住區</span></a>
+        <button class="abtn" type="button" onclick="go('orders','sec-ce')"><span>查看中歐住宿預算</span></button>
+      </div>
+      ${hotelMartsHTML(h, false)}
+    </div>`;
+}
+
+window.togglePlanExpandAll = function () {
+  planExpandAll = !planExpandAll;
+  document.querySelectorAll("#page-plan details.event-detail").forEach(d => { d.open = planExpandAll; });
+  const btn = document.getElementById("plan-expand-btn");
+  if (btn) btn.textContent = planExpandAll ? "收合全部細節" : "展開全部細節";
+};
+
+const SKYLINE_GROUPS = [
+  ["lon", "倫敦", 4, "#9e342d"],
+  ["bcn", "巴塞隆納", 5, "#ae5026"],
+  ["par", "巴黎", 5, "#1f4466"],
+  ["vie", "維也納", 1, "#896123"],
+  ["szg", "薩爾斯堡", 3, "#25577d"],
+  ["vie", "維也納", 3, "#896123"],
+  ["bud", "布達佩斯", 5, "#1e5a4c"],
+  ["night", "夜車", 1, "#374164"],
+  ["prg", "布拉格", 2, "#724267"],
+  ["ck", "庫倫洛夫", 1, "#9e342d"],
+  ["prg", "布拉格", 3, "#724267"],
+  ["tpe", "桃園", 1, "#143451"]
+];
+
+function pinSkylineNames() {
+  const strip = document.getElementById("daybar");
+  if (!strip || !strip.classList.contains("eu-sky-strip")) return;
+  const view = strip.getBoundingClientRect();
+  if (!view.width) return;
+  strip.querySelectorAll(".eu-sky-city span").forEach(el => {
+    const r = el.parentElement.getBoundingClientRect();
+    const x = Math.max(view.left, r.left);
+    const end = Math.min(view.right, r.right);
+    el.style.opacity = end - x < el.offsetWidth + 4 ? "0" : "1";
+    el.style.transform = "translateX(" + ((x + end - r.left - r.right) / 2) + "px)";
+  });
+}
+
+window.jumpSkylineCity = function (selEl) {
+  const idx = parseInt(selEl.value, 10);
+  selEl.blur();
+  if (!Number.isNaN(idx)) selectActiveDay(idx);
+};
+window.addEventListener("resize", pinSkylineNames, { passive: true });
+
+function renderPlan() {
+  const daysList = activeDays();
+  const curIdx = activeSelIdx();
+  const todayDate = tripNow().date;
+
+  let pos = 0;
+  let activeAccent = "#9e342d";
+  let jumpOptions = "";
+  const skyTrackHtml = SKYLINE_GROUPS.map(([k, name, n, color]) => {
+    const first = pos;
+    const endIdx = pos + n - 1;
+    pos += n;
+    const isGroupActive = curIdx >= first && curIdx <= endIdx;
+    if (isGroupActive) activeAccent = color;
+    jumpOptions += `<option value="${first}" ${isGroupActive ? "selected" : ""}>${esc(name)}　D${first + 1}${n > 1 ? " – D" + pos : ""}</option>`;
+    const dayBtns = Array.from({ length: n }, (_, j) => {
+      const idx = first + j;
+      const d = daysList[idx];
+      if (!d) return "";
+      const isToday = d.date === todayDate;
+      return `<button type="button" class="eu-sky-day daypill ${idx === curIdx ? "sel" : ""} ${isToday ? "today-ring" : ""}" aria-pressed="${idx === curIdx}" onclick="selectActiveDay(${idx})">
+        <div><b>${esc(d.label)}</b><small>${esc(d.week.replace("週", ""))}</small><time>${d.date.slice(5).replace("-", "/")}</time></div>
+      </button>`;
+    }).join("");
+    const art = typeof window.skylinePanorama === "function" ? window.skylinePanorama(k, n) : "";
+    return `<div class="eu-sky-part ${n === 1 ? "one" : ""} ${isGroupActive ? "active" : ""}" style="--n:${n};--c:${color}">
+      <button type="button" class="eu-sky-city" onclick="selectActiveDay(${first})" aria-label="${esc(name)} D${first + 1}">
+        ${art}
+        <span>${esc(name)}</span>
+      </button>
+      <div class="eu-sky-days">${dayBtns}</div>
+    </div>`;
+  }).join("");
+
+  const day = daysList[curIdx];
+  const isCe = isCeDay(day);
+  const hotel = hotelOrDraftForDay(day);
+  const st = dayStatuses(day);
+  const events = day.events.map((ev, i) => {
+    const s = st[i];
+    const stateTag = s === "now"
+      ? `<span class="eu-ev-state now">進行中</span>`
+      : s === "next"
+        ? `<span class="eu-ev-state next">下一站</span>`
+        : s === "done"
+          ? `<span class="eu-ev-state done">完成</span>`
+          : "";
+    const isMartEvent = /超市|採買.*(食材|水|晚餐|熱食)|橄欖油|BILLA|Aldi|EUROSPAR|Interspar|Albert/.test(ev.title + " " + ev.desc);
+    const evMarts = (isMartEvent && hotel && hotel.supermarkets) ? hotelMartsHTML(hotel, true) : "";
+    const photoCnt = ev.refPhotos ? ev.refPhotos.length : (ev.img ? 1 : 0);
+    const hints = [];
+    if (photoCnt > 1) hints.push(photoCnt + " 張機位圖");
+    else if (photoCnt === 1) hints.push("含照片");
+    if (evMarts) hints.push("含超市");
+    const openDetail = (s === "now" || s === "next" || planExpandAll) ? "open" : "";
+
+    return `
+      <article class="ev eu-ev status-${s || "todo"}" id="ev-card-${i}">
+        <div class="eu-ev-rail">
+          <span class="eu-ev-time">${esc(ev.time.replace("–", "\n"))}</span>
+          ${stateTag}
+          <span class="eu-ev-dot" aria-hidden="true"></span>
+        </div>
+        <div class="eu-ev-card">
+          <div class="eu-ev-head">
+            <span class="eu-step">${i + 1}</span>
+            <h3 class="eu-ev-title">${esc(ev.title)}</h3>
+            ${ev.mapq ? `<a class="eu-nav-btn" target="_blank" rel="noopener" href="${mapUrl(ev.mapq)}" aria-label="導航至${esc(ev.title)}">導航 ↗</a>` : ""}
+          </div>
+          ${ev.warn ? `<div class="eu-ev-warn">${esc(ev.warn)}</div>` : ""}
+          <details class="event-detail eu-ev-detail" ${openDetail}>
+            <summary><span class="ed-when-closed">展開筆記${hints.length ? " · " + esc(hints.join(" · ")) : ""}</span><span class="ed-when-open">收合筆記</span><span class="ed-caret">▾</span></summary>
+            <div class="ev-desc">${esc(ev.desc)}</div>
+            ${ev.cost ? `<div class="eu-ev-cost">${esc(ev.cost)}</div>` : ""}
+            ${evMarts}
+            ${ev.refPhotos && ev.refPhotos.length ? `
+              <div class="ev-ref-gallery">
+                <div class="ev-ref-head"><span>實拍機位參考（共 ${ev.refPhotos.length} 張 · 點圖放大）</span></div>
+                <div class="ev-ref-grid">
+                  ${ev.refPhotos.map(rp => `
+                    <div class="ev-ref-item">
+                      <div>
+                        <img src="assets/img/${esc(rp.img)}" alt="${esc(rp.cap)}" data-zoom-src="assets/img/${esc(rp.img)}" data-zoom-cap="${esc(rp.cap)}">
+                        <div class="ev-ref-cap">${esc(rp.cap)}</div>
+                      </div>
+                      ${rp.mapq ? `<a class="ev-ref-nav" target="_blank" rel="noopener" href="${mapUrl(rp.mapq)}">機位導航 ↗</a>` : ""}
+                    </div>
+                  `).join("")}
+                </div>
+              </div>
+            ` : (ev.img ? `<div class="ev-spotwrap"><img class="ev-spotimg" src="assets/img/${esc(ev.img)}" alt="${esc(ev.imgCap || ev.title)}" data-zoom-src="assets/img/${esc(ev.img)}" data-zoom-cap="${esc(ev.imgCap || ev.title)}">${ev.imgCap ? `<div class="ev-spotcap">${esc(ev.imgCap)}</div>` : ""}</div>` : "")}
+            ${ev.mapq ? `<div><button type="button" class="copy-place" data-place="${esc(ev.mapq)}">複製地點搜尋字</button></div>` : ""}
+          </details>
+        </div>
+      </article>`;
+  }).join("");
+
+  const nightHotel = isCe ? null : hotelForNight(day.date);
+  const stayHtml = isCe ? ceStayDraftHTML(day) : (nightHotel ? hotelBlockHTML(nightHotel, { flat: true }) : "");
+  const hasStayBlock = !!stayHtml;
+
+  $("#page-plan").innerHTML = `
+    <div class="eu-plan-head eu-sky-head" style="--sky-accent:${activeAccent}">
+      <div class="eu-sky-title">
+        <h1>行程表</h1>
+        <span class="eu-plan-meta">01.30 — 03.04 · 34 天</span>
+      </div>
+      <label class="eu-city-jump">切換城市 ⌄<select id="sky-jump" aria-label="切換城市" onchange="jumpSkylineCity(this)">${jumpOptions}</select></label>
+    </div>
+    <div class="daybar eu-sky-strip" id="daybar" style="--sky-accent:${activeAccent}"><div class="eu-sky-track">${skyTrackHtml}</div></div>
+    <div class="eu-day-card">
+      <div class="eu-day-text">
+        <div class="eu-day-meta">
+          <span class="eu-city-dot ${day.cityClass}" aria-hidden="true"></span>
+          <span class="eu-city-name ${day.cityClass}">${esc(cleanUiText(day.city))}</span>
+          <span class="eu-day-date">${esc(day.date.slice(5).replace("-", "/"))}（${esc(day.week)}）</span>
+        </div>
+        <h2>${esc(day.title)}</h2>
+      </div>
+      ${day.img ? `<img class="eu-day-thumb" src="assets/img/${esc(day.img)}" alt="${esc(cleanUiText(day.city))}風景" data-zoom-src="assets/img/${esc(day.img)}" data-zoom-cap="${esc(day.label + " " + cleanUiText(day.city) + "｜" + day.title)}">` : ""}
+    </div>
+    <div class="eu-tl-head">
+      <b>共 ${day.events.length} 站</b>
+      <button type="button" class="eu-expand-btn" id="plan-expand-btn" onclick="togglePlanExpandAll()">${planExpandAll ? "收合全部細節" : "展開全部細節"}</button>
+    </div>
+    <div class="timeline eu-timeline">${events}</div>
+    ${stayHtml ? `<div id="plan-stay">${stayHtml}</div>` : ""}
+    <div class="eu-swipe-hint">左右滑動可切換前一天／後一天</div>
+    <div class="toolmenu" id="toolmenu">
+      <div class="tm-options" id="tm-options" role="menu" aria-label="旅途小幫手" hidden>
+        <button type="button" class="tm-opt" role="menuitem" onclick="toolPick('todo')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12.5 11 15l4.5-5"/></svg>
+          <span>今日提醒與待辦</span>
+        </button>
+        <button type="button" class="tm-opt" role="menuitem" onclick="toolPick('map')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 6 9 4 15 6 21 4 21 18 15 20 9 18 3 20 3 6"/><line x1="9" y1="4" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="20"/></svg>
+          <span>今日動線地圖</span>
+        </button>
+        ${hasStayBlock ? `<button type="button" class="tm-opt" role="menuitem" onclick="toolPick('stay')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z"/></svg>
+          <span>${isCe ? "住宿建議" : "今晚住宿"}</span>
+        </button>` : ""}
+        <button type="button" class="tm-opt" role="menuitem" onclick="toolPick('mart')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8h12l1 12H5L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
+          <span>附近超市選擇</span>
+        </button>
+        <button type="button" class="tm-opt" role="menuitem" onclick="toolPick('food')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3v7a3 3 0 0 0 6 0V3M8 3v18M17 3v18M17 3c2 2 2 7 0 9"/></svg>
+          <span>找附近美食</span>
+        </button>
+        <button type="button" class="tm-opt" role="menuitem" onclick="toolPick('toilet')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="6" r="2"/><path d="M6 10h6l-1 9H7l-1-9Z"/><circle cx="16.5" cy="6" r="2"/><path d="M14 10h5l1 5h-2v4h-3v-4h-1v-5Z"/></svg>
+          <span>找乾淨廁所</span>
+        </button>
+      </div>
+      <button type="button" class="food-fab tm-fab" id="tm-fab" onclick="toggleTools()" aria-label="旅途小幫手" title="旅途小幫手" aria-haspopup="menu" aria-expanded="false" aria-controls="tm-options">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5 15.5 8.5"/></svg>
+        <span>小幫手</span>
+      </button>
+    </div>`;
+
+  const strip = document.getElementById("daybar");
+  const selBtn = strip && strip.querySelectorAll(".eu-sky-day")[curIdx];
+  if (strip) {
+    strip.addEventListener("scroll", pinSkylineNames, { passive: true });
+    if (selBtn) {
+      strip.scrollLeft = selBtn.offsetLeft + (selBtn.offsetWidth - strip.clientWidth) / 2;
+    }
+    requestAnimationFrame(pinSkylineNames);
+  }
+  if (typeof closeTools === "function") closeTools();
+}
+window.selectDay = window.selectActiveDay;
+
+/* swipe */
+let tx = null, ty = null;
+document.addEventListener("touchstart", e => {
+  if (!$("#page-plan").classList.contains("active")) return;
+  if (e.target.closest("button, a, input, summary, .daybar")) { tx = ty = null; return; }
+  tx = e.touches[0].clientX; ty = e.touches[0].clientY;
+}, { passive: true });
+document.addEventListener("touchend", e => {
+  if (tx === null || !$("#page-plan").classList.contains("active")) return;
+  const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty;
+  tx = ty = null;
+  if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+    const idx = activeSelIdx();
+    const list = activeDays();
+    if (dx < 0 && idx < list.length - 1) selectActiveDay(idx + 1);
+    else if (dx > 0 && idx > 0) selectActiveDay(idx - 1);
+  }
+}, { passive: true });
+
+/* ===== ORDERS ===== */
+let ordersTab = "fl"; // "fl" | "ho" | "ce" | "rs"
+window.setOrdersTab = t => {
+  ordersTab = t;
+  renderOrders();
+  window.scrollTo({ top: 0 });
+};
+
+function renderOrders() {
+  const ce = DATA.centralEurope || {};
+  let panelHtml = "";
+
+  if (ordersTab === "fl") {
+    panelHtml = DATA.flights.map((f, i) => {
+      const pnr = store.get(f.pnrKey, "");
+      const isTrain = f.no.includes("TGV");
+      const isConfirmed = /已/.test(f.status || "");
+      const statusText = isConfirmed ? f.status : "待預訂";
+      return `
+      <article class="eu-ord-ticket">
+        <div class="eu-ord-top">
+          <span class="eu-ord-seg">${esc(f.seg || (isTrain ? "跨國鐵路" : "航班"))}</span>
+          <span class="${isConfirmed ? "eu-st-ok" : "eu-st-tbd"}">${esc(statusText)}</span>
+        </div>
+        <div class="eu-ord-title">
+          <div class="eu-ord-name"><b>${esc(f.no)}</b> · ${esc(f.airline)}</div>
+          <span class="eu-ord-date">${esc(f.date)}（${esc(f.day)}）</span>
+        </div>
+        <div class="eu-route-box">
+          <div class="eu-route-end">
+            <span class="eu-route-port">${esc(f.from)}</span>
+            <strong>${esc(f.dep)}</strong>
+            <small>出發</small>
+          </div>
+          <div class="eu-route-arrow" aria-hidden="true">→</div>
+          <div class="eu-route-end right">
+            <span class="eu-route-port">${esc(f.to)}</span>
+            <strong>${esc(f.arr)}</strong>
+            <small>抵達</small>
+          </div>
+        </div>
+        ${f.baggage ? `<div class="eu-ord-bag">${esc(f.baggage)}</div>` : ""}
+        <div class="eu-ord-note">${esc(f.note)}</div>
+        <div class="eu-pnr-row">
+          <label for="pnr-${i}">訂位代碼</label>
+          <input id="pnr-${i}" value="${esc(pnr)}" placeholder="輸入代碼（僅存本機）" maxlength="12" onchange="savePnr('${esc(f.pnrKey)}', this.value)">
+        </div>
+      </article>`;
+    }).join("");
+  } else if (ordersTab === "ho") {
+    panelHtml = DATA.hotels.map((h, i) => `
+      <article class="eu-ord-hotel">
+        <div class="eu-ho-top">
+          <img class="eu-ho-thumb" src="assets/img/${esc(h.img)}" alt="${esc(h.name)}" onerror="this.remove()">
+          <div class="eu-ho-main">
+            <div class="eu-ho-badges">
+              <span class="badge ${h.cityClass}">${esc(h.city)}</span>
+              <span class="eu-st-ok">${esc(h.status || "已確認")}</span>
+            </div>
+            <h2 class="eu-ho-name">${esc(h.name)}</h2>
+            <div class="eu-ho-meta">
+              <div>${esc(h.dates)} · ${esc(h.nights)}</div>
+              <div>${esc(h.price)}</div>
+              ${h.perPerson ? `<div>分攤：${esc(h.perPerson)}</div>` : ""}
+            </div>
+          </div>
+        </div>
+        <div class="eu-ho-addr">
+          <div>${esc(h.addrZh)}</div>
+          <div class="eu-ho-en">${esc(h.addrEn)}</div>
+        </div>
+        <div class="eu-ho-tips">${esc(h.tips)}</div>
+        <div class="btnrow">
+          <button type="button" class="abtn primary" onclick="copyAddr(${i})"><span>複製外文地址</span></button>
+          <a class="abtn" target="_blank" rel="noopener" href="${mapUrl(h.mapq)}"><span>Google 導航</span></a>
+        </div>
+        ${hotelMartsHTML(h, false)}
+      </article>`).join("");
+  } else if (ordersTab === "ce") {
+    const ceBudgetRows = (ce.budget || []).map(b => `
+      <tr class="${b.isTotal ? "total" : ""}">
+        <td><b>${esc(b.city)}</b><small>${b.nights} 晚</small></td>
+        <td class="num"><b>${esc(b.idealNight)}</b><small>${esc(b.idealTotal)}</small></td>
+        <td class="num"><b>${esc(b.maxNight)}</b><small>${esc(b.maxTotal)}</small></td>
+      </tr>`).join("");
+    const ceSrcLinks = (ce.sources || []).map(s => `
+      <a class="eu-ce-link" target="_blank" rel="noopener" href="${esc(s.url)}">${esc(s.name)} ↗</a>`).join("");
+    panelHtml = `
+      <article class="eu-ce-card" id="sec-ce">
+        <div class="eu-ord-top">
+          <span class="eu-ord-seg">2 人中歐續行 · 18 晚</span>
+          <span class="eu-st-tbd">待訂房</span>
+        </div>
+        <div class="eu-ce-dates">2027/02/13 — 03/03（17 晚住宿＋1 晚臥鋪夜車）</div>
+        <table class="eu-ce-tbl">
+          <thead>
+            <tr><th>城市與日期</th><th class="num">理想預算</th><th class="num">上限預算</th></tr>
+          </thead>
+          <tbody>${ceBudgetRows}</tbody>
+        </table>
+        ${ce.hotelRules ? `<div class="eu-ce-rules"><b>訂房條件</b><p>${esc(ce.hotelRules)}</p></div>` : ""}
+        ${ceSrcLinks ? `<div class="eu-ce-links">${ceSrcLinks}</div>` : ""}
+        <div class="btnrow">
+          <button type="button" class="abtn primary" onclick="openCeBranch(0)"><span>前往 D15 中歐行程 ›</span></button>
+        </div>
+      </article>`;
+  } else {
+    const filteredRsv = (DATA.reservations || []).filter(r =>
+      r.city !== "跨國交通" && !r.city.startsWith("巴黎返台") && !r.city.startsWith("中歐續行")
+    );
+    const cards = filteredRsv.map(r => {
+      const cityCls = r.city.includes("倫敦") || r.city.includes("英國")
+        ? "lon"
+        : r.city.includes("巴塞")
+          ? "bcn"
+          : r.city.includes("巴黎")
+            ? "par"
+            : r.city.includes("中歐")
+              ? "ce"
+              : "gold";
+      const statusCls = r.done ? "eu-st-ok" : r.urgent ? "eu-st-tbd" : "eu-st-opt";
+      const statusTxt = r.done ? "已購票" : r.urgent ? "必預訂" : "免費・選配";
+      return `
+      <article class="eu-rsv-card">
+        <div class="eu-rsv-head">
+          <div class="eu-rsv-badges">
+            <span class="badge ${cityCls}">${esc(r.city)}</span>
+            <span class="${statusCls}">${statusTxt}</span>
+          </div>
+          <h3>${esc(r.title)}</h3>
+        </div>
+        <div class="eu-rsv-kv"><span>預訂時機</span><b>${esc(r.when)}</b></div>
+        <div class="eu-rsv-kv"><span>管道與費用</span><b>${esc(r.how)}</b></div>
+        <p class="eu-rsv-desc">${esc(r.desc)}</p>
+      </article>`;
+    }).join("");
+    panelHtml = cards + `
+      <div class="eu-ord-tip">出發前將電子機票、訂房確認單、TGV QR 與 UK ETA 核准信存入手機相簿，過關與驗票無需網路即可開啟。</div>`;
+  }
+
+  const fswHtml = renderFloatSwitch("orders", [
+    { label: "機票高鐵", active: ordersTab === "fl", onclick: "setOrdersTab('fl')", icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>` },
+    { label: "已訂公寓", active: ordersTab === "ho", onclick: "setOrdersTab('ho')", icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z"/></svg>` },
+    { label: "中歐預算", active: ordersTab === "ce", onclick: "setOrdersTab('ce')", icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/></svg>` },
+    { label: "門票預約", active: ordersTab === "rs", onclick: "setOrdersTab('rs')", icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/></svg>` }
+  ]);
+
+  $("#page-orders").innerHTML = `
+    <div class="eu-ord-head">
+      <h1>車票與住宿</h1>
+      <span class="eu-ord-meta">6 航段 · 3 公寓 · 18 晚中歐</span>
+    </div>
+    <div class="eu-ord-panel">${panelHtml}</div>
+    ${fswHtml}`;
+}
+window.savePnr = (k, v) => {
+  store.set(k, v.trim().toUpperCase());
+  toast("已儲存訂位代碼於本機");
+};
+
+/* ===== LIST (Europa 27 Redesign) ===== */
+let listMode = 0; // 0: 行前任務 | 1: 打包清單 | 2: 每日出門
+let listHideDone = false;
+
+function buildListGroups(mode) {
+  const groups = [];
+  if (mode === 0) {
+    (DATA.checklist || []).forEach(g => {
+      if (String(g.group || "").startsWith("【行前任務】")) {
+        groups.push({ title: g.group.replace(/^【行前任務】\s*/, ""), items: g.items || [] });
+      }
+    });
+  } else if (mode === 1) {
+    const rawPack = (DATA.checklist || []).filter(g => String(g.group || "").startsWith("【打包裝備】"));
+    const pick = prefixList => rawPack
+      .filter(g => prefixList.some(p => g.group.includes(p)))
+      .flatMap(g => g.items || []);
+    const merged = [
+      { title: "證件與支付", items: pick(["重要證件", "金錢支付"]) },
+      { title: "冬季保暖穿搭", items: pick(["衣物保暖", "鞋襪裝備"]) },
+      { title: "電器與轉接", items: pick(["電器轉接"]) },
+      { title: "常備醫藥與隨身小物", items: pick(["個人藥品", "個人護理", "旅行好物"]) }
+    ];
+    merged.forEach(m => { if (m.items.length) groups.push(m); });
+  }
+  return groups;
+}
+
+function renderList() {
+  const mode = (listMode === 0 || listMode === 1 || listMode === 2) ? listMode : 0;
+  let body = "";
+
+  if (mode === 0 || mode === 1) {
+    const groups = buildListGroups(mode);
+    const all = groups.flatMap(g => g.items);
+    const done = all.filter(isChkDone).length;
+    const rem = Math.max(0, all.length - done);
+    const pct = all.length ? Math.round((done / all.length) * 100) : 0;
+    const cardsHtml = groups.map(g => {
+      const visible = listHideDone ? g.items.filter(it => !isChkDone(it)) : g.items;
+      if (!visible.length) return "";
+      const gDone = g.items.filter(isChkDone).length;
+      return `
+        <section class="eu-list-card">
+          <div class="eu-list-head">
+            <h2>${esc(g.title)}</h2>
+            <span>${gDone} / ${g.items.length}</span>
+          </div>
+          <div class="eu-list-rows">
+            ${visible.map(it => chkRow("eu_chk_" + it.id, it.text, !!it.defaultDone)).join("")}
+          </div>
+        </section>`;
+    }).join("");
+
+    body = `
+      <div class="eu-list-summary">
+        <div class="eu-list-stat">
+          <span>${mode === 0 ? "行前必辦進度" : "打包準備進度"}${rem ? `（尚餘 ${rem} 項）` : "（已全數完成）"}</span>
+          <b>${done} / ${all.length}</b>
+        </div>
+        <div class="eu-prog"><div style="width:${pct}%"></div></div>
+        <div class="eu-list-toolbar">
+          <button type="button" class="eu-filter-pill ${listHideDone ? "on" : ""}" onclick="toggleHideDone()" aria-pressed="${listHideDone}">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.8 21.8 0 0 1 5.06-5.94"/><path d="M1 1l22 22"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-3.16 4.19"/></svg>
+            <span>${listHideDone ? "顯示全部項目" : "隱藏已完成"}</span>
+          </button>
+        </div>
+      </div>
+      ${cardsHtml || `<div class="eu-list-empty">此分類項目已全部完成</div>`}`;
+  } else {
+    const { date } = tripNow();
+    const key = "eu_daily_" + date;
+    const items = DATA.dailyCheck || [];
+    const done = items.filter(it => store.get(key + "_" + it.id, false)).length;
+    const pct = items.length ? Math.round((done / items.length) * 100) : 0;
+    body = `
+      <div class="eu-list-summary">
+        <div class="eu-list-stat">
+          <span>每日出門前 30 秒確認（${date.slice(5).replace("-", "/")}）</span>
+          <b>${done} / ${items.length}</b>
+        </div>
+        <div class="eu-prog"><div style="width:${pct}%"></div></div>
+        <p class="eu-list-daily-note">每日自動依日期歸零，勾選僅存於本機裝置</p>
+      </div>
+      <section class="eu-list-card">
+        <div class="eu-list-head">
+          <h2>出門隨身核對</h2>
+          <span>${done} / ${items.length}</span>
+        </div>
+        <div class="eu-list-rows">
+          ${items.map(it => chkRow(key + "_" + it.id, it.text, false)).join("")}
+        </div>
+      </section>
+      ${done > 0 ? `<button type="button" class="eu-list-reset" onclick="resetDaily()">重新整理今日檢查</button>` : ""}`;
+  }
+
+  const totalAll = (DATA.checklist || []).flatMap(g => g.items || []);
+  const totalDone = totalAll.filter(isChkDone).length;
+
+  const fswHtml = renderFloatSwitch("list", [
+    { label: "行前任務", active: mode === 0, onclick: "setListMode(0)", icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12.5 11 15l4.5-5"/></svg>` },
+    { label: "打包清單", active: mode === 1, onclick: "setListMode(1)", icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8h12l1 12H5L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>` },
+    { label: "每日出門", active: mode === 2, onclick: "setListMode(2)", icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>` }
+  ]);
+
+  $("#page-list").innerHTML = `
+    <header class="eu-plan-head eu-list-top">
+      <div class="eu-sky-title">
+        <h1>準備清單</h1>
+        <span class="eu-plan-meta">已完成 ${totalDone} / ${totalAll.length}</span>
+      </div>
+    </header>
+    ${body}
+    ${fswHtml}`;
+}
+
+function chkRow(key, text, defaultVal) {
+  const v = store.get(key, !!defaultVal);
+  const raw = String(text || "");
+  const parts = raw.split(" — ");
+  const title = parts[0].trim();
+  const detail = parts.length > 1 ? parts.slice(1).join(" — ").trim() : "";
+  return `
+    <button type="button" class="eu-chk ${v ? "done" : ""}" role="checkbox" data-check-key="${key}" data-def="${defaultVal ? 1 : 0}" aria-checked="${v}" onclick="toggleChk(event, '${key}', ${!!defaultVal})">
+      <span class="eu-chk-box" aria-hidden="true">${v ? `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>` : ""}</span>
+      <span class="eu-chk-body">
+        <strong>${esc(title)}</strong>
+        ${detail ? `<small>${esc(detail)}</small>` : ""}
+      </span>
+    </button>`;
+}
+
+window.setListMode = m => { listMode = m; renderList(); window.scrollTo({ top: 0 }); };
+window.toggleHideDone = () => { listHideDone = !listHideDone; renderList(); };
+window.toggleChk = (ev, k, defVal) => {
+  const y = window.scrollY;
+  const cur = store.get(k, !!defVal);
+  const next = !cur;
+  store.set(k, next);
+  renderList();
+  const item = [...document.querySelectorAll("[data-check-key]")].find(el => el.dataset.checkKey === k);
+  if (item) item.focus({ preventScroll: true });
+  window.scrollTo(0, y);
+  if (typeof renderHome === "function") renderHome();
+};
+window.resetDaily = () => {
+  const { date } = tripNow();
+  const key = "eu_daily_" + date;
+  (DATA.dailyCheck || []).forEach(it => store.set(key + "_" + it.id, false));
+  renderList();
+  toast("已重新整理今日出門檢查表");
+};
+
+/* ===== INFO ===== */
+let phraseAudio = null;
+const BAD_VOICES = /Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Eddy|Flo|Fred|Good News|Grandma|Grandpa|Jester|Organ|Reed|Rocko|Sandy|Shelley|Superstar|Trinoids|Whisper|Wobble|Zarvox/i;
+
+function pickBestVoice(lang) {
+  const voices = ("speechSynthesis" in window) ? speechSynthesis.getVoices() : [];
+  if (!voices.length) return null;
+  const target = String(lang || "en-GB").toLowerCase();
+  const prefix = target.slice(0, 2);
+  const clean = voices.filter(v => v.lang && !BAD_VOICES.test(v.name));
+  return (
+    clean.find(v => v.lang.toLowerCase().replace("_", "-") === target && /Daniel|Mónica|Monica|Thomas|Amélie|Amelie|Paulina|Google|Natural|Premium|Enhanced|Siri/i.test(v.name)) ||
+    clean.find(v => v.lang.toLowerCase().replace("_", "-") === target) ||
+    clean.find(v => v.lang.toLowerCase().startsWith(prefix) && /Daniel|Mónica|Monica|Thomas|Amélie|Amelie|Paulina|Samantha|Google|Natural|Premium|Enhanced/i.test(v.name)) ||
+    clean.find(v => v.lang.toLowerCase().startsWith(prefix)) ||
+    null
+  );
+}
+
+function speakPhrase(i) {
+  const p = DATA.phrases[i];
+  if (!p) return;
+
+  // 索引 0–12 優先播放離線 MP3，其餘或播放失敗時退回瀏覽器語音
+  if (i <= 12) {
+    try {
+      if ("speechSynthesis" in window && speechSynthesis.speaking) speechSynthesis.cancel();
+      if (!phraseAudio) phraseAudio = new Audio();
+      phraseAudio.pause();
+      phraseAudio.src = `assets/audio/p${i}.mp3?v=7`;
+      phraseAudio.volume = 0.9;
+      const playPromise = phraseAudio.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise.catch(() => fallbackTTS(p));
+      }
+      return;
+    } catch (e) {
+      fallbackTTS(p);
+      return;
+    }
+  }
+  fallbackTTS(p);
+}
+
+function fallbackTTS(p) {
+  if (!("speechSynthesis" in window)) { toast("此裝置不支援語音"); return; }
+  try {
+    if (speechSynthesis.speaking) speechSynthesis.cancel();
+    const cleanText = String(p.speak || "").replace(/[!？?。.]$/g, "").trim();
+    const u = new SpeechSynthesisUtterance(cleanText);
+    u.lang = p.lang || "en-GB";
+    u.rate = 0.94;
+    u.volume = 0.85;
+    const v = pickBestVoice(u.lang);
+    if (v) u.voice = v;
+    setTimeout(() => speechSynthesis.speak(u), 30);
+  } catch (e) { toast("此裝置不支援語音播放"); }
+}
+window.speakPhrase = speakPhrase;
+if ("speechSynthesis" in window) speechSynthesis.getVoices();
+
+function expRateMap() {
+  return {
+    EUR: { sym: "€", label: "歐元 EUR", rate: DATA.money.rateEur || 35.5 },
+    GBP: { sym: "£", label: "英鎊 GBP", rate: DATA.money.rateGbp || 42.0 },
+    HUF: { sym: "Ft", label: "福林 HUF", rate: DATA.money.rateHuf || 0.088 },
+    CZK: { sym: "Kč", label: "克朗 CZK", rate: DATA.money.rateCzk || 1.42 }
+  };
+}
+function expRender() {
+  const arr = store.get("eu_expenses", []);
+  const rates = expRateMap();
+  let totalTwd = 0;
+  const rows = arr.map((e, i) => {
+    const cur = rates[e.c] ? e.c : "EUR";
+    const info = rates[cur];
+    const twd = Math.round(e.a * info.rate);
+    totalTwd += twd;
+    const prefix = cur === "HUF" || cur === "CZK" ? `${info.sym} ` : info.sym;
+    return `
+    <div class="eu-exp-item">
+      <div class="eu-exp-main">
+        <strong>${esc(e.n)}</strong>
+        <span class="eu-exp-amt">${prefix}${e.a.toLocaleString()} <small>≈ NT$${twd.toLocaleString()}</small></span>
+      </div>
+      <button type="button" class="eu-exp-del" onclick="delExpense(${i})" aria-label="刪除此筆紀錄">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>`;
+  }).join("");
+  return `
+    ${arr.length
+      ? `<div class="eu-exp-list">${rows}</div>
+         <div class="eu-exp-total"><span>累計折合台幣（${arr.length} 筆）</span><b>NT$ ${totalTwd.toLocaleString()}</b></div>`
+      : `<div class="eu-exp-empty">尚無記帳紀錄，可隨時記下餐飲、車票或伴手禮支出</div>`}
+    <div class="eu-exp-form">
+      <input id="exp-name" class="eu-exp-name" placeholder="項目（例：咖啡、門票、午餐）" maxlength="28" aria-label="支出項目">
+      <div class="eu-exp-row2">
+        <input id="exp-amt" type="number" inputmode="decimal" placeholder="金額" aria-label="支出金額">
+        <select id="exp-cur" aria-label="幣別">
+          <option value="EUR">€ EUR</option>
+          <option value="GBP">£ GBP</option>
+          <option value="HUF">Ft HUF</option>
+          <option value="CZK">Kč CZK</option>
+        </select>
+        <button type="button" class="eu-exp-add" onclick="addExpense()">記一筆</button>
+      </div>
+    </div>`;
+}
+window.addExpense = () => {
+  const nEl = $("#exp-name"), aEl = $("#exp-amt"), cEl = $("#exp-cur");
+  const n = nEl ? nEl.value.trim() : "";
+  const a = aEl ? parseFloat(aEl.value) : 0;
+  const c = cEl ? cEl.value : "EUR";
+  if (!n || !(a > 0)) { toast("請輸入項目名稱與有效金額"); return; }
+  const arr = store.get("eu_expenses", []);
+  arr.push({ n, a, c });
+  store.set("eu_expenses", arr);
+  const y = window.scrollY; renderInfo(); window.scrollTo(0, y);
+  toast("已記下這筆花費（保存在本機）");
+};
+window.delExpense = i => {
+  const arr = store.get("eu_expenses", []);
+  arr.splice(i, 1);
+  store.set("eu_expenses", arr);
+  const y = window.scrollY; renderInfo(); window.scrollTo(0, y);
+};
+
+let infoTab = "money"; // "money" | "phrases" | "safety" | "budget"
+let convCur = "EUR";
+let convVal = "";
+let phraseLang = "all";
+
+function formatConvOutput(cur, val) {
+  const n = parseFloat(val);
+  if (!(n > 0)) return "≈ NT$ —";
+  const rate = (expRateMap()[cur] || expRateMap().EUR).rate;
+  return "≈ NT$ " + Math.round(n * rate).toLocaleString();
+}
+
+function renderInfo() {
+  const tab = ["money", "phrases", "safety", "budget"].includes(infoTab) ? infoTab : "money";
+  const rates = expRateMap();
+  const rEur = rates.EUR.rate, rGbp = rates.GBP.rate, rHuf = rates.HUF.rate, rCzk = rates.CZK.rate;
+
+  let panelHtml = "";
+  if (tab === "money") {
+    const curBtns = ["EUR", "GBP", "HUF", "CZK"].map(c => {
+      const info = rates[c];
+      return `<button type="button" class="${convCur === c ? "sel" : ""}" onclick="setConvCur('${c}')">${info.sym} ${c}</button>`;
+    }).join("");
+    const activeInfo = rates[convCur] || rates.EUR;
+    const fxQuick = [
+      { lbl: "€ 10", twd: Math.round(10 * rEur) },
+      { lbl: "£ 10", twd: Math.round(10 * rGbp) },
+      { lbl: "1,000 Ft", twd: Math.round(1000 * rHuf) },
+      { lbl: "100 Kč", twd: Math.round(100 * rCzk) }
+    ].map(x => `<div class="eu-fx-cell"><span>${x.lbl}</span><b>NT$ ${x.twd.toLocaleString()}</b></div>`).join("");
+
+    const tipRows = (DATA.money.tipping || []).map(r => `
+      <div class="eu-tip-row">
+        <div class="eu-tip-top">
+          <strong>${esc(r.city)} · ${esc(r.curr)}</strong>
+          <span class="eu-tip-cardpill">刷卡 ${esc(r.card)}</span>
+        </div>
+        <p class="eu-tip-rule">${esc(r.rule)}</p>
+        <div class="eu-tip-meta">${esc(r.rate)} · ${esc(r.note)}</div>
+      </div>`).join("");
+
+    panelHtml = `
+      <section class="eu-info-card">
+        <div class="eu-info-head">
+          <h2>四幣別即時換算</h2>
+          <span>自動折算台幣</span>
+        </div>
+        <div class="eu-conv-cur" role="group" aria-label="選擇幣別">${curBtns}</div>
+        <div class="eu-conv-box">
+          <input id="conv-inp" type="number" inputmode="decimal" value="${esc(convVal)}" placeholder="輸入 ${esc(activeInfo.label)} 金額" oninput="runConv(this.value)" aria-label="外幣金額">
+          <div class="eu-conv-out" id="conv-out">${formatConvOutput(convCur, convVal)}</div>
+        </div>
+        <div class="eu-fx-grid">${fxQuick}</div>
+        <p class="eu-info-foot-note">${esc(DATA.money.fxNote)}</p>
+      </section>
+
+      <section class="eu-info-card">
+        <div class="eu-info-head">
+          <h2>旅途隨手記帳</h2>
+          <span>本機儲存</span>
+        </div>
+        <div id="exp-area">${expRender()}</div>
+      </section>
+
+      <section class="eu-info-card">
+        <div class="eu-info-head">
+          <h2>刷卡與小費速查</h2>
+          <span>6 國參考</span>
+        </div>
+        <div class="eu-tip-list">${tipRows}</div>
+        <p class="eu-info-foot-note">${esc(DATA.money.tipNote)}</p>
+      </section>`;
+  } else if (tab === "phrases") {
+    const allPhrases = DATA.phrases || [];
+    const badges = ["all", "英國", "西班牙", "法國", "奧德", "匈牙利", "捷克", "防身"];
+    const chipsHtml = badges.map(b => {
+      const cnt = b === "all" ? allPhrases.length : allPhrases.filter(p => p.badge === b).length;
+      if (b !== "all" && !cnt) return "";
+      const lbl = b === "all" ? "全部" : b;
+      return `<button type="button" class="eu-chip ${phraseLang === b ? "on" : ""}" onclick="setPhraseLang('${b}')">${esc(lbl)} ${cnt}</button>`;
+    }).join("");
+
+    const visiblePhrases = allPhrases
+      .map((p, idx) => ({ p, idx }))
+      .filter(({ p }) => phraseLang === "all" || p.badge === phraseLang);
+
+    const rowsHtml = visiblePhrases.map(({ p, idx }) => `
+      <div class="eu-phrase-row">
+        <div class="eu-phrase-body">
+          <div class="eu-phrase-top">
+            <span class="eu-info-pill">${esc(p.badge)}</span>
+            <strong>${esc(p.zh)}</strong>
+            ${p.note ? `<small>（${esc(p.note)}）</small>` : ""}
+          </div>
+          <div class="eu-phrase-native">${esc(p.native)}</div>
+          <div class="eu-phrase-roman">諧音：${esc(p.roman)}</div>
+        </div>
+        <button type="button" class="eu-speak-btn" onclick="speakPhrase(${idx})" aria-label="播放發音">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        </button>
+      </div>`).join("");
+
+    panelHtml = `
+      <div class="eu-chip-strip" role="tablist" aria-label="會話語言篩選">${chipsHtml}</div>
+      <section class="eu-info-card">
+        <div class="eu-info-head">
+          <h2>實用旅遊短句</h2>
+          <span>點擊右側播放發音</span>
+        </div>
+        <div class="eu-phrase-list">${rowsHtml}</div>
+      </section>`;
+  } else if (tab === "safety") {
+    const quickDials = [
+      { tel: "112", lbl: "歐盟通用急救", sub: "英西法奧匈捷全區", tone: "red" },
+      { tel: "999", lbl: "英國緊急報案", sub: "非緊急 101", tone: "green" },
+      { tel: "17", lbl: "法國報警專線", sub: "急救 15 / 消防 18", tone: "amber" }
+    ].map(q => `
+      <a class="eu-tel-tile ${q.tone}" href="tel:${q.tel}">
+        <b>${q.tel}</b>
+        <span>${q.lbl}</span>
+        <small>${q.sub}</small>
+      </a>`).join("");
+
+    const restRows = (DATA.emergency || []).filter(e => {
+      if (e.country === "歐洲全境" && e.tel === "112") return false;
+      if (e.country === "英國" && e.tel === "999") return false;
+      if (e.country === "法國" && e.tel === "17") return false;
+      return true;
+    }).map(e => {
+      const cleanName = String(e.name || "").replace(/^【[^】]+】\s*/, "");
+      return `
+      <div class="eu-tel-item">
+        <div class="eu-tel-info">
+          <div class="eu-tel-title"><span class="eu-info-pill">${esc(e.country)}</span><strong>${esc(cleanName)}</strong></div>
+          ${e.note ? `<p class="eu-tel-note">${esc(e.note)}${e.subTel && e.subTel !== "-" ? ` · 備用：${esc(e.subTel)}` : ""}</p>` : ""}
+        </div>
+        <a class="eu-tel-btn" href="tel:${e.tel.replace(/[^+\d]/g, "")}">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          <span>${esc(e.telDisplay || e.tel)}</span>
+        </a>
+      </div>`;
+    }).join("");
+
+    const scamAccs = (DATA.scams || []).map((s, idx) => {
+      const cleanTitle = String(s.title || "").replace(/^【([^】]+)】\s*/, "$1 · ");
+      return `
+      <details class="eu-info-acc" ${idx === 0 ? "open" : ""}>
+        <summary><span>${esc(cleanTitle)}</span><span class="eu-acc-caret" aria-hidden="true">▾</span></summary>
+        <div class="eu-acc-body">
+          <p>${esc(s.desc)}</p>
+          <div class="eu-scam-act">${esc(s.act)}</div>
+        </div>
+      </details>`;
+    }).join("");
+
+    panelHtml = `
+      <div class="eu-tel-strip">${quickDials}</div>
+      <section class="eu-info-card">
+        <div class="eu-info-head">
+          <h2>各地緊急與駐外館處</h2>
+          <span>點擊直接撥號</span>
+        </div>
+        <div class="eu-tel-list">${restRows}</div>
+      </section>
+      <section class="eu-info-card">
+        <div class="eu-info-head">
+          <h2>防偷與中歐避雷</h2>
+          <span>共 ${(DATA.scams || []).length} 項 · 點擊展開</span>
+        </div>
+        <div class="eu-acc-group">${scamAccs}</div>
+      </section>`;
+  } else {
+    const paidRows = (DATA.budget.paid || []).map(r => `
+      <div class="eu-bud-row"><span>${esc(r.item)}</span><b>${esc(r.amt)}</b></div>`).join("");
+    const estRows = (DATA.budget.est || []).map(r => `
+      <div class="eu-bud-row"><span>${esc(r.item)}</span><b>${esc(r.amt)}</b></div>`).join("");
+    const fullRows = (DATA.budget.rows || []).map(r => `
+      <div class="eu-bud-detail ${r.isTotal ? "total" : ""}">
+        <div class="eu-bud-dtop">
+          <strong>${esc(r.item)} <span class="eu-info-pill">${esc(r.pct)}</span></strong>
+          <b>${esc(r.total)} <small>（每人 ${esc(r.per)}）</small></b>
+        </div>
+        <div class="eu-bud-desc">${esc(r.detail)}</div>
+        <div class="eu-bud-note">${esc(r.note)}</div>
+      </div>`).join("");
+
+    const tipItems = (DATA.tips || []).map(t => `
+      <div class="eu-winter-row">
+        <strong>${esc(t.title)}</strong>
+        <p>${esc(t.text)}</p>
+      </div>`).join("");
+
+    const creditsHtml = (DATA.photoCredits || []).length ? `
+      <section class="eu-info-card">
+        <details class="eu-info-acc single">
+          <summary><span>景點照片來源與 CC 授權清單（共 ${DATA.photoCredits.length} 張）</span><span class="eu-acc-caret" aria-hidden="true">▾</span></summary>
+          <div class="eu-acc-body">
+            <p style="margin-bottom:8px">以下為景點參考照來源與授權紀錄：</p>
+            ${DATA.photoCredits.map(c => `<div class="eu-credit-row"><b>${esc(c.date)} ${esc(c.spot)}</b><span>${esc(c.author)}（${esc(c.license)}）</span></div>`).join("")}
+          </div>
+        </details>
+      </section>` : "";
+
+    panelHtml = `
+      <section class="eu-info-card">
+        <div class="eu-info-head">
+          <h2>預算總覽（方案 C）</h2>
+          <span>4 人共同＋中歐 2 人</span>
+        </div>
+        <div class="eu-bud-label">已確認／已付項目（4 人）</div>
+        <div class="eu-bud-list">
+          ${paidRows}
+          <div class="eu-bud-row total"><span>已確認合計</span><b>${esc(DATA.budget.paidTotal)}</b></div>
+        </div>
+        <div class="eu-bud-label" style="margin-top:16px">待確認與當地預估</div>
+        <div class="eu-bud-list">${estRows}</div>
+        <p class="eu-info-note-box">${esc(DATA.budget.estNote)}</p>
+        ${fullRows ? `
+          <details class="eu-info-acc nested">
+            <summary><span>展開完整費用分攤明細</span><span class="eu-acc-caret" aria-hidden="true">▾</span></summary>
+            <div class="eu-acc-body">${fullRows}</div>
+          </details>` : ""}
+      </section>
+
+      <section class="eu-info-card">
+        <div class="eu-info-head">
+          <h2>歐洲冬季實用常識</h2>
+          <span>6 項重點</span>
+        </div>
+        <div class="eu-winter-list">${tipItems}</div>
+      </section>
+
+      ${creditsHtml}
+
+      <div class="eu-info-logout">
+        <button type="button" class="eu-list-reset" onclick="if(confirm('登出後這支手機下次須重新輸入密碼，確定登出？'))forgetDevice()">登出 · 忘記這台裝置</button>
+        <p>倫敦・巴塞隆納・巴黎・中歐五城 · 更新於 ${esc(DATA.updated)}</p>
+      </div>`;
+  }
+
+  const fswHtml = renderFloatSwitch("info", [
+    { label: "匯率記帳", active: tab === "money", onclick: "setInfoTab('money')", icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M14.5 9.5a3 3 0 0 0-5 2v1a3 3 0 0 0 5 2"/><path d="M8 11h5"/><path d="M8 13h5"/></svg>` },
+    { label: "會話發音", active: tab === "phrases", onclick: "setInfoTab('phrases')", icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>` },
+    { label: "緊急安全", active: tab === "safety", onclick: "setInfoTab('safety')", icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>` },
+    { label: "預算常識", active: tab === "budget", onclick: "setInfoTab('budget')", icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>` }
+  ]);
+
+  $("#page-info").innerHTML = `
+    <header class="eu-plan-head eu-list-top">
+      <div class="eu-sky-title">
+        <h1>旅途百寶袋</h1>
+        <span class="eu-plan-meta">7 國 · 4 幣別</span>
+      </div>
+    </header>
+    <div class="eu-info-panel">${panelHtml}</div>
+    ${fswHtml}`;
+}
+
+window.setInfoTab = t => { infoTab = t; renderInfo(); window.scrollTo({ top: 0 }); };
+window.setConvCur = c => { convCur = c; renderInfo(); };
+window.runConv = v => {
+  convVal = v;
+  const out = $("#conv-out");
+  if (out) out.textContent = formatConvOutput(convCur, v);
+};
+window.setPhraseLang = l => { phraseLang = l; renderInfo(); };
+
+/* ===== 旅途工具：共用面板控制器 ===== */
+let activePanel = null;
+let panelOpener = null;
+
+function openPanel(kind, render) {
+  if (activePanel === kind) { render(); return; }
+  if (activePanel) closePanelDom();
+  panelOpener = document.activeElement;
+  activePanel = kind;
+  const s = document.getElementById(kind + "sheet");
+  if (s) s.hidden = false;
+  document.getElementById("app").inert = true;
+  document.getElementById("tabbar").inert = true;
+  document.body.style.overflow = "hidden";
+  history.pushState({ panel: kind }, "");
+  render();
+}
+function closePanelDom() {
+  if (!activePanel) return;
+  const s = document.getElementById(activePanel + "sheet");
+  if (s) s.hidden = true;
+  activePanel = null;
+  document.body.style.overflow = "";
+  document.getElementById("app").inert = false;
+  document.getElementById("tabbar").inert = false;
+  if (panelOpener && panelOpener.isConnected) panelOpener.focus({ preventScroll: true });
+}
+window.closePanel = function () {
+  if (!activePanel) return;
+  if (history.state && history.state.panel) history.back();
+  else closePanelDom();
+};
+
+let toolsOpen = false;
+let openFloatKey = null;
+
+function ensureScrim() {
+  let scrim = document.getElementById("tm-scrim");
+  if (!scrim) {
+    scrim = document.createElement("div");
+    scrim.id = "tm-scrim";
+    scrim.addEventListener("click", () => {
+      closeTools();
+      closeFloatSwitch();
+    });
+    document.body.appendChild(scrim);
+  }
+  return scrim;
+}
+
+function openTools() {
+  const fab = document.getElementById("tm-fab"), opts = document.getElementById("tm-options");
+  if (!fab || !opts) return;
+  closeFloatSwitch();
+  toolsOpen = true;
+  opts.hidden = false;
+  fab.setAttribute("aria-expanded", "true");
+  ensureScrim().hidden = false;
+}
+function closeTools() {
+  toolsOpen = false;
+  const fab = document.getElementById("tm-fab"), opts = document.getElementById("tm-options"), scrim = document.getElementById("tm-scrim");
+  if (opts) opts.hidden = true;
+  if (fab) fab.setAttribute("aria-expanded", "false");
+  if (scrim && !openFloatKey) scrim.hidden = true;
+}
+
+function closeFloatSwitch() {
+  openFloatKey = null;
+  document.querySelectorAll("[data-fsw-opts]").forEach(el => { el.hidden = true; });
+  document.querySelectorAll("[data-fsw-fab]").forEach(el => { el.setAttribute("aria-expanded", "false"); });
+  const scrim = document.getElementById("tm-scrim");
+  if (scrim && !toolsOpen) scrim.hidden = true;
+}
+window.closeFloatSwitch = closeFloatSwitch;
+window.toggleFloatSwitch = function (key) {
+  if (openFloatKey === key) {
+    closeFloatSwitch();
+    return;
+  }
+  closeTools();
+  closeFloatSwitch();
+  const fab = document.getElementById("fsw-" + key + "-fab");
+  const opts = document.getElementById("fsw-" + key + "-opts");
+  if (!fab || !opts) return;
+  openFloatKey = key;
+  opts.hidden = false;
+  fab.setAttribute("aria-expanded", "true");
+  ensureScrim().hidden = false;
+};
+function renderFloatSwitch(key, items) {
+  const active = items.find(x => x.active) || items[0];
+  const optsHtml = items.map(it => `
+    <button type="button" class="tm-opt ${it.active ? "active" : ""}" role="menuitemradio" aria-checked="${!!it.active}" onclick="closeFloatSwitch();${it.onclick}">
+      ${it.icon}
+      <span>${esc(it.label)}</span>
+      ${it.active ? `<svg class="eu-fsw-chk" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>` : ""}
+    </button>`).join("");
+  return `
+    <div class="toolmenu eu-fsw" id="fsw-${key}">
+      <div class="tm-options" id="fsw-${key}-opts" data-fsw-opts role="menu" aria-label="切換分類" hidden>${optsHtml}</div>
+      <button type="button" class="food-fab tm-fab" id="fsw-${key}-fab" data-fsw-fab onclick="toggleFloatSwitch('${key}')" aria-haspopup="menu" aria-expanded="false" aria-controls="fsw-${key}-opts">
+        ${active.icon}
+        <span>${esc(active.label)}</span>
+        <svg class="eu-fsw-chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>
+      </button>
+    </div>`;
+}
+window.closeTools = closeTools;
+window.toggleTools = function () { toolsOpen ? closeTools() : openTools(); };
+window.toolPick = function (kind) {
+  closeTools();
+  if (kind === "map") openDayMap();
+  else if (kind === "stay") jumpTo("plan-stay");
+  else if (kind === "mart") openMart();
+  else if (kind === "food") openFood();
+  else if (kind === "toilet") openToilet();
+  else if (kind === "todo") openTodo();
+};
+
+/* ===== 距離與歐洲城市判斷 ===== */
+function haversineM(lat1, lng1, lat2, lng2) {
+  const R = 6371000, toR = d => d * Math.PI / 180;
+  const dLat = toR(lat2 - lat1), dLng = toR(lng2 - lng1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toR(lat1)) * Math.cos(toR(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+function fmtDist(m) {
+  if (m < 1000) return Math.round(m) + "m · 步行約 " + Math.max(1, Math.ceil(m / 75)) + " 分";
+  const km = m / 1000;
+  return (km < 10 ? km.toFixed(1) : Math.round(km)) + "km · 車程約 " + Math.max(3, Math.ceil(km / 22 * 60)) + " 分";
+}
+const inEurope = (lat, lng) => lat > 35 && lat < 60 && lng > -10 && lng < 25;
+function detectEuCity(lat, lng) {
+  if (typeof lng === "number" && lng > 17.5) return "bud";
+  if (typeof lng === "number" && lng < 1) return "lon";
+  if (lat < 43.5) return "bcn";
+  if (typeof lng === "number" && lng < 6) return "par";
+  if (lat > 49.3) return "prg";
+  if (typeof lng === "number" && lng < 14.2) return "szg";
+  return "vie";
+}
+const CITY_NAME = {
+  lon: `${ICO.lon} 倫敦`,
+  bcn: `${ICO.bcn} 巴塞隆納`,
+  par: `${ICO.par} 巴黎`,
+  bud: `${ICO.bud} 布達佩斯`,
+  vie: `${ICO.vie} 維也納`,
+  szg: `${ICO.szg} 薩爾斯堡`,
+  prg: `${ICO.prg} 布拉格`
+};
+const ALL_CITIES = [
+  { k: "all", lbl: "全部", ico: "" },
+  { k: "lon", lbl: "倫敦", ico: ICO.lon },
+  { k: "bcn", lbl: "巴塞", ico: ICO.bcn },
+  { k: "par", lbl: "巴黎", ico: ICO.par },
+  { k: "bud", lbl: "布達佩斯", ico: ICO.bud },
+  { k: "vie", lbl: "維也納", ico: ICO.vie },
+  { k: "szg", lbl: "薩爾斯堡", ico: ICO.szg },
+  { k: "prg", lbl: "布拉格", ico: ICO.prg }
+];
+function cityFilterChips(selected, fnName, items) {
+  return ALL_CITIES.map(c => {
+    const cnt = c.k === "all" ? items.length : items.filter(x => x.city === c.k).length;
+    if (c.k !== "all" && !cnt) return "";
+    return `<button type="button" class="chip ${selected === c.k ? "on" : ""}" onclick="${fnName}('${c.k}')">${c.ico ? c.ico + " " : ""}${c.lbl} ${cnt}</button>`;
+  }).join("");
+}
+
+/* ===== 附近超市選擇面板 ===== */
+let martState = { city: "all" };
+function allSupermarkets() {
+  const mainMarts = (DATA.hotels || []).flatMap(h => (h.supermarkets || []).map(m => Object.assign({}, m, {
+    city: h.cityClass,
+    hotelName: h.name,
+    isDraft: false
+  })));
+  const ceMarts = ((DATA.centralEurope && DATA.centralEurope.hotelsDraft) || []).flatMap(h => (h.supermarkets || []).map(m => Object.assign({}, m, {
+    city: h.cityClass,
+    hotelName: h.city + "｜" + h.zone + "（待訂建議區）",
+    isDraft: true
+  })));
+  return [...mainMarts, ...ceMarts];
+}
+function ensureMartSheet() {
+  let sheet = document.getElementById("martsheet");
+  if (sheet) return sheet;
+  sheet = document.createElement("div");
+  sheet.id = "martsheet";
+  sheet.hidden = true;
+  document.body.appendChild(sheet);
+  sheet.addEventListener("click", e => {
+    const cp = e.target.closest("[data-copymart]");
+    if (cp) { copyTxt(cp.dataset.copymart); return; }
+    if (e.target === sheet) closePanel();
+  });
+  return sheet;
+}
+window.openMart = function (city) {
+  ensureMartSheet();
+  if (city) {
+    martState.city = city;
+  } else {
+    const day = activeDay();
+    martState.city = (day && day.cityClass && day.cityClass !== "tpe") ? day.cityClass : "all";
+  }
+  openPanel("mart", renderMart);
+};
+window.setMartCity = c => { martState.city = c; renderMart(); };
+
+function renderMart() {
+  const sheet = document.getElementById("martsheet");
+  if (!sheet || sheet.hidden) return;
+  const all = allSupermarkets();
+  const list = all.filter(m => martState.city === "all" || m.city === martState.city);
+  const cards = list.map(m => `
+    <div class="fcard">
+      <div class="fc-top"><span class="fc-name">${ICO.cart} ${esc(m.name)}</span><span class="fc-dist">${esc(m.walk)}</span></div>
+      <div class="fc-type"><span class="badge ${m.city}">${CITY_NAME[m.city] || m.city}</span> <span class="badge gold">${esc(m.type)}</span></div>
+      <div class="fc-meta" style="margin-top:4px">${ICO.home} ${m.isDraft ? "對應建議區" : "對應住宿"}：<b>${esc(m.hotelName)}</b></div>
+      <div class="fc-meta">${ICO.clock} 營業時間：${esc(m.hours)}</div>
+      <div class="fc-dishes"><b>${ICO.heart} 好買推薦</b>${esc(m.best)}</div>
+      <div class="fc-addr">${ICO.pin} ${esc(m.addr)}</div>
+      <div class="btnrow">
+        <a class="abtn primary" target="_blank" rel="noopener" href="${mapUrl(m.mapq || m.addr)}">${ICO.map} <span>Google 導航</span></a>
+        <button class="abtn" type="button" data-copymart="${esc(m.addr)}">${ICO.copy} <span>複製地址</span></button>
+      </div>
+    </div>`).join("");
+
+  sheet.innerHTML = `
+    <div class="fs-panel" role="dialog" aria-modal="true" aria-label="附近超市選擇">
+      <div class="fs-head">
+        <div><span class="eyebrow">${ICO.sparkle} SUPERMARKET PICKER ${ICO.sparkle}</span><div class="fs-title">${ICO.cart} 住宿周邊超市任你選</div></div>
+        <button class="fs-close" onclick="closePanel()" aria-label="關閉">${ICO.close}</button>
+      </div>
+      <div class="fs-center">${ICO.bulb} 已整理英西法＋中歐四城住處周邊超市與營業時間，奧地利留意週日車站門市有開！</div>
+      <div class="fs-chip-label">篩選城市</div>
+      <div class="fs-chips sub-chips" aria-label="篩選城市">${cityFilterChips(martState.city, "setMartCity", all)}</div>
+      <div class="fs-list">${cards}</div>
+    </div>`;
+  sheet.querySelector(".fs-close").focus({ preventScroll: true });
+}
+
+function defaultCenterIdx() {
+  const { date } = tripNow();
+  const day = $("#page-plan").classList.contains("active") ? activeDay() : allTripDays().find(d => d.date === date);
+  if (!day) return 0;
+  const idx = (DATA.foodCenters || []).findIndex(fc => fc.city === day.cityClass);
+  return idx >= 0 ? idx : 0;
+}
+
+/* ===== 附近美食 ===== */
+let foodState = { center: null, centerIdx: null, city: "all", note: "" };
+let foodList = [];
+let foodDay = null;
+
+function ensureFoodSheet() {
+  let sheet = document.getElementById("foodsheet");
+  if (sheet) return sheet;
+  sheet = document.createElement("div");
+  sheet.id = "foodsheet";
+  sheet.hidden = true;
+  document.body.appendChild(sheet);
+  sheet.addEventListener("click", e => {
+    const cp = e.target.closest("[data-copyaddr]");
+    if (cp) { copyText(foodList[+cp.dataset.copyaddr].addr, "餐廳地址已複製！"); return; }
+    if (e.target === sheet) closePanel();
+  });
+  return sheet;
+}
+window.openFood = function () {
+  ensureFoodSheet();
+  const day = activeDay();
+  const key = (isCeDay(day) ? "ce:" : "main:") + day.date;
+  if (foodState.centerIdx === null || foodDay !== key) {
+    setFoodCenterIdx(defaultCenterIdx(), true);
+    foodDay = key;
+  }
+  openPanel("food", renderFood);
+};
+function tryLocateFood() {
+  if (!("geolocation" in navigator)) { foodState.note = "此裝置不支援定位，已切換為參考地點"; renderFood(); return; }
+  foodState.note = "正在抓你的定位…";
+  renderFood();
+  navigator.geolocation.getCurrentPosition(pos => {
+    const lat = pos.coords.latitude, lng = pos.coords.longitude;
+    if (inEurope(lat, lng)) {
+      foodState.center = { label: "目前位置", lat, lng };
+      foodState.centerIdx = -2;
+      foodState.city = detectEuCity(lat, lng);
+      foodState.note = "";
+    } else {
+      foodState.note = "目前還不在歐洲境內，已幫你切換為當日城市參考點囉！";
+    }
+    renderFood();
+  }, () => {
+    foodState.note = "未取得定位權限，已幫你切換為當日城市參考點囉！";
+    renderFood();
+  }, { enableHighAccuracy: false, timeout: 6000, maximumAge: 120000 });
+}
+window.relocateFood = () => { tryLocateFood(); };
+window.setFoodCenterIdx = (i, silent) => {
+  foodState.centerIdx = i;
+  foodState.center = DATA.foodCenters[i];
+  foodState.city = DATA.foodCenters[i].city;
+  foodState.note = "";
+  if (!silent) renderFood();
+};
+window.setFoodCity = c => { foodState.city = c; renderFood(); };
+
+function renderFood() {
+  const sheet = document.getElementById("foodsheet");
+  if (!sheet || sheet.hidden) return;
+  const focused = sheet.contains(document.activeElement) ? document.activeElement.getAttribute("onclick") : null;
+  const st = foodState, c = st.center;
+  foodList = DATA.food
+    .filter(f => st.city === "all" || f.city === st.city)
+    .map(f => Object.assign({}, f, { dist: haversineM(c.lat, c.lng, f.lat, f.lng) }))
+    .sort((a, b) => a.dist - b.dist);
+
+  const chips = [
+    `<button class="chip ${st.centerIdx === -2 ? "on" : ""}" onclick="relocateFood()">${ICO.pin} ${st.centerIdx === -2 ? "目前位置" : "用我的位置"}</button>`,
+    ...DATA.foodCenters.map((cc, i) => `<button class="chip ${st.centerIdx === i ? "on" : ""}" onclick="setFoodCenterIdx(${i})">${esc(cc.label)}</button>`)
+  ].join("");
+
+  const cards = foodList.map((f, i) => `
+    <div class="fcard">
+      <div class="fc-top"><span class="fc-name">${ICO.food} ${esc(f.name)}</span><span class="fc-dist">${fmtDist(f.dist)}</span></div>
+      <div class="fc-type"><span class="badge ${f.city}">${CITY_NAME[f.city] || f.city}</span> <span class="badge gold">${esc(f.type)}</span></div>
+      <div class="fc-dishes"><b>${ICO.heart} 必點</b>${esc(f.dishes)}</div>
+      ${f.note ? `<div style="font-size:13px;color:var(--gold-deep);font-weight:700;margin-top:6px">${ICO.bulb} ${esc(f.note)}</div>` : ""}
+      <div class="fc-addr">${ICO.pin} ${esc(f.addr)}</div>
+      <div class="btnrow">
+        <a class="abtn primary" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${f.lat},${f.lng}">${ICO.map} <span>Google 導航</span></a>
+        <button class="abtn" data-copyaddr="${i}">${ICO.copy} <span>複製地址</span></button>
+      </div>
+    </div>`).join("");
+
+  sheet.innerHTML = `
+    <div class="fs-panel" role="dialog" aria-modal="true" aria-label="附近美食">
+      <div class="fs-head">
+        <div><span class="eyebrow">${ICO.sparkle} YUMMY IN EUROPE ${ICO.sparkle}</span><div class="fs-title">${ICO.food} 附近有什麼好吃的？</div></div>
+        <button class="fs-close" onclick="closePanel()" aria-label="關閉">${ICO.close}</button>
+      </div>
+      ${st.note ? `<div class="fs-note">${esc(st.note)}</div>` : ""}
+      <div class="fs-center">${ICO.pin} 距離計算基準：<b>${esc(c.label)}</b></div>
+      <div class="fs-chip-label">距離計算基準</div>
+      <div class="fs-chips">${chips}</div>
+      <div class="fs-chip-label">篩選城市</div>
+      <div class="fs-chips sub-chips" aria-label="篩選城市">${cityFilterChips(st.city, "setFoodCity", DATA.food)}</div>
+      <div class="fs-list">${cards || '<div class="card">這個城市還沒有美食資料，試試其他城市。</div>'}</div>
+    </div>`;
+  const nextFocus = focused && [...sheet.querySelectorAll("button[onclick]")].find(el => el.getAttribute("onclick") === focused);
+  (nextFocus || sheet.querySelector(".fs-close")).focus({ preventScroll: true });
+}
+
+/* ===== 附近廁所 ===== */
+let toiletState = { center: null, centerIdx: null, city: "all", cat: "all", note: "" };
+let toiletList = [];
+let toiletDay = null;
+
+const TOILET_GROUPS = [
+  ["博物館美術館", /博物|美術|聖家堂|巴特婁|倫敦塔|修道院/],
+  ["商場百貨", /百貨|商場|購物|市場/],
+  ["公園景點", /公園|景點|廣場|聖母院|聖心堂|迪士尼/],
+  ["交通站", /車站|高鐵|火車|地鐵|機場/]
+];
+function toiletGroup(cat) {
+  cat = cat || "";
+  for (const [name, re] of TOILET_GROUPS) if (re.test(cat)) return name;
+  return "其他";
+}
+
+function ensureToiletSheet() {
+  let sheet = document.getElementById("toiletsheet");
+  if (sheet) return sheet;
+  sheet = document.createElement("div");
+  sheet.id = "toiletsheet";
+  sheet.hidden = true;
+  document.body.appendChild(sheet);
+  sheet.addEventListener("click", e => {
+    const cp = e.target.closest("[data-copyaddr]");
+    if (cp) { const t = toiletList[+cp.dataset.copyaddr]; if (t && t.addr) copyText(t.addr, "地址已複製！"); return; }
+    if (e.target === sheet) closePanel();
+  });
+  return sheet;
+}
+window.openToilet = function () {
+  ensureToiletSheet();
+  const day = activeDay();
+  const key = (isCeDay(day) ? "ce:" : "main:") + day.date;
+  if (toiletState.centerIdx === null || toiletDay !== key) {
+    setToiletCenterIdx(defaultCenterIdx(), true);
+    toiletDay = key;
+  }
+  openPanel("toilet", renderToilet);
+};
+function tryLocateToilet() {
+  if (!("geolocation" in navigator)) { toiletState.note = "此裝置不支援定位，已切換為參考地點"; renderToilet(); return; }
+  toiletState.note = "正在抓你的定位…";
+  renderToilet();
+  navigator.geolocation.getCurrentPosition(pos => {
+    const lat = pos.coords.latitude, lng = pos.coords.longitude;
+    if (inEurope(lat, lng)) {
+      toiletState.center = { label: "目前位置", lat, lng };
+      toiletState.centerIdx = -2;
+      toiletState.city = detectEuCity(lat, lng);
+      toiletState.cat = "all";
+      toiletState.note = "";
+    } else {
+      toiletState.note = "目前還不在歐洲境內，已幫你切換為當日城市參考點囉！";
+    }
+    renderToilet();
+  }, () => {
+    toiletState.note = "未取得定位權限，已幫你切換為當日城市參考點囉！";
+    renderToilet();
+  }, { enableHighAccuracy: false, timeout: 6000, maximumAge: 120000 });
+}
+window.relocateToilet = () => { tryLocateToilet(); };
+window.setToiletCenterIdx = (i, silent) => {
+  toiletState.centerIdx = i;
+  toiletState.center = DATA.foodCenters[i];
+  toiletState.city = DATA.foodCenters[i].city;
+  toiletState.cat = "all";
+  toiletState.note = "";
+  if (!silent) renderToilet();
+};
+window.setToiletCity = c => { toiletState.city = c; toiletState.cat = "all"; renderToilet(); };
+window.setToiletCat = g => { toiletState.cat = g; renderToilet(); };
+
+function renderToilet() {
+  const sheet = document.getElementById("toiletsheet");
+  if (!sheet || sheet.hidden) return;
+  const focused = sheet.contains(document.activeElement) ? document.activeElement.getAttribute("onclick") : null;
+  const st = toiletState, c = st.center;
+  const toilets = (DATA.toilets || []);
+
+  const cityList = toilets.filter(t => st.city === "all" || t.city === st.city);
+  const present = cityList.map(t => toiletGroup(t.cat));
+  const groups = [...TOILET_GROUPS.map(g => g[0]), "其他"].filter(g => present.includes(g));
+  if (!groups.includes(st.cat)) st.cat = "all";
+
+  toiletList = cityList
+    .filter(t => st.cat === "all" || toiletGroup(t.cat) === st.cat)
+    .map(t => Object.assign({}, t, { dist: haversineM(c.lat, c.lng, t.lat, t.lng) }))
+    .sort((a, b) => a.dist - b.dist);
+
+  const chips = [
+    `<button class="chip ${st.centerIdx === -2 ? "on" : ""}" onclick="relocateToilet()">${ICO.pin} ${st.centerIdx === -2 ? "目前位置" : "用我的位置"}</button>`,
+    ...DATA.foodCenters.map((cc, i) => `<button class="chip ${st.centerIdx === i ? "on" : ""}" onclick="setToiletCenterIdx(${i})">${esc(cc.label)}</button>`)
+  ].join("");
+
+  const catChips = groups.length ? [
+    `<button class="chip ${st.cat === "all" ? "on" : ""}" onclick="setToiletCat('all')">全部類別</button>`,
+    ...groups.map(g => `<button class="chip ${st.cat === g ? "on" : ""}" onclick="setToiletCat('${g}')">${esc(g)}</button>`)
+  ].join("") : "";
+
+  const cards = toiletList.map((t, i) => {
+    const meta = [t.fee, t.hours].filter(Boolean).join(" · ");
+    const where = [t.area, t.addr].filter(Boolean).join(" · ");
+    return `
+    <div class="fcard">
+      <div class="fc-top"><span class="fc-name">${ICO.toilet} ${esc(t.name)}</span><span class="fc-dist">${fmtDist(t.dist)}</span></div>
+      <div class="fc-type"><span class="badge ${t.city}">${CITY_NAME[t.city] || t.city}</span> <span class="badge gold">${esc(t.cat || "洗手間")}</span></div>
+      ${meta ? `<div class="fc-meta">${ICO.coin} ${esc(meta)}</div>` : ""}
+      ${t.note ? `<div class="fc-dishes"><b>${ICO.bulb} 攻略</b>${esc(t.note)}</div>` : ""}
+      ${where ? `<div class="fc-addr">${ICO.pin} ${esc(where)}</div>` : ""}
+      <div class="btnrow">
+        <a class="abtn primary" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${t.lat},${t.lng}">${ICO.map} <span>Google 導航</span></a>
+        ${t.addr ? `<button class="abtn" data-copyaddr="${i}">${ICO.copy} <span>複製地址</span></button>` : ""}
+      </div>
+    </div>`;
+  }).join("");
+
+  sheet.innerHTML = `
+    <div class="fs-panel" role="dialog" aria-modal="true" aria-label="附近廁所">
+      <div class="fs-head">
+        <div><span class="eyebrow">${ICO.sparkle} RESTROOM RESCUE ${ICO.sparkle}</span><div class="fs-title">${ICO.toilet} 附近哪裡有乾淨廁所？</div></div>
+        <button class="fs-close" onclick="closePanel()" aria-label="關閉">${ICO.close}</button>
+      </div>
+      ${st.note ? `<div class="fs-note">${esc(st.note)}</div>` : ""}
+      <div class="fs-center">${ICO.pin} 距離計算基準：<b>${esc(c.label)}</b></div>
+      <div class="fs-chip-label">距離計算基準</div>
+      <div class="fs-chips">${chips}</div>
+      <div class="fs-chip-label">篩選城市</div>
+      <div class="fs-chips sub-chips" aria-label="篩選城市">${cityFilterChips(st.city, "setToiletCity", toilets)}</div>
+      ${catChips ? `<div class="fs-chip-label">場地類別</div><div class="fs-chips sub-chips fs-catchips">${catChips}</div>` : ""}
+      <div class="fs-list">${cards || '<div class="card">這個範圍還沒整理廁所資料。</div>'}</div>
+    </div>`;
+  const nextFocus = focused && [...sheet.querySelectorAll("button[onclick]")].find(el => el.getAttribute("onclick") === focused);
+  (nextFocus || sheet.querySelector(".fs-close")).focus({ preventScroll: true });
+}
+
+/* ===== 每日待辦 ===== */
+let todoData = DATA.todos || [];
+function todoKey(dayLabel, it) { return "eu_todo_" + dayLabel + "_" + (it.code || it.text); }
+
+function ensureTodoSheet() {
+  let sheet = document.getElementById("todosheet");
+  if (sheet) return sheet;
+  sheet = document.createElement("div");
+  sheet.id = "todosheet";
+  sheet.hidden = true;
+  document.body.appendChild(sheet);
+  sheet.addEventListener("click", e => {
+    const chk = e.target.closest("[data-todokey]");
+    if (chk) {
+      const k = chk.getAttribute("data-todokey");
+      const next = !store.get(k, false);
+      store.set(k, next);
+      renderTodo();
+      return;
+    }
+    if (e.target === sheet) closePanel();
+  });
+  return sheet;
+}
+window.openTodo = function () {
+  ensureTodoSheet();
+  openPanel("todo", renderTodo);
+};
+
+function renderTodo() {
+  const sheet = document.getElementById("todosheet");
+  if (!sheet || sheet.hidden) return;
+  const focusedKey = sheet.contains(document.activeElement) ? document.activeElement.getAttribute("data-todokey") : null;
+  const wasClose = sheet.contains(document.activeElement) && document.activeElement.classList.contains("fs-close");
+  const day = activeDay();
+  const isCe = isCeDay(day);
+  const ce = DATA.centralEurope || {};
+  const md = day.date.slice(5).replace("-", "/");
+  const items = (todoData || []).filter(t => t.day === day.label);
+  const done = items.filter(it => store.get(todoKey(day.label, it), false)).length;
+
+  const rows = items.map(it => {
+    const key = todoKey(day.label, it);
+    const v = store.get(key, false);
+    return `<button type="button" class="chk todo-chk ${v ? "done" : ""}" role="checkbox" aria-checked="${v}" data-todokey="${esc(key)}">
+      <span class="box" aria-hidden="true">${v ? ICO.check : ""}</span>
+      <span class="txt">${esc(it.text)}${it.note ? `<small class="todo-note">${esc(it.note)}</small>` : ""}</span></button>`;
+  }).join("");
+
+  sheet.innerHTML = `
+    <div class="fs-panel" role="dialog" aria-modal="true" aria-label="今日提醒與待辦">
+      <div class="fs-head">
+        <div>
+          <span class="eyebrow">DAILY BRIEFING &amp; TASKS</span>
+          <div class="fs-title">${esc(day.label)}（${esc(md)}）· ${esc(cleanUiText(day.city))}</div>
+        </div>
+        <button class="fs-close" onclick="closePanel()" aria-label="關閉">${ICO.close}</button>
+      </div>
+      <div class="fs-list td-list" style="padding-top:4px">
+        ${day.note ? `<div class="eu-sheet-block"><h3>當日提醒</h3><p>${esc(day.note)}</p></div>` : ""}
+        ${day.rain ? `<div class="eu-sheet-block rain"><h3>雨天備案</h3><p>${esc(day.rain)}</p></div>` : ""}
+        ${(isCe && day.label === "D33" && ce.taxNote) ? `<div class="eu-sheet-block tax"><h3>離境與退稅說明</h3><p>${esc(ce.taxNote)}</p></div>` : ""}
+        <div class="eu-todo-head">
+          <h3>今日待辦</h3>
+          ${items.length ? `<span><b>${done}</b> / ${items.length}</span>` : ""}
+        </div>
+        <div class="eu-todo-group">${items.length ? rows : `<div class="eu-todo-empty">本日無額外待辦事項</div>`}</div>
+      </div>
+    </div>`;
+  let nextFocus = null;
+  if (focusedKey) nextFocus = [...sheet.querySelectorAll("[data-todokey]")].find(el => el.getAttribute("data-todokey") === focusedKey);
+  if (!nextFocus && !wasClose) nextFocus = sheet.querySelector("[data-todokey]");
+  (nextFocus || sheet.querySelector(".fs-close")).focus({ preventScroll: true });
+}
+
+/* ===== 面板共同：焦點陷阱 + Esc ===== */
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && toolsOpen && !activePanel) { e.preventDefault(); closeTools(); return; }
+  const sheet = activePanel ? document.getElementById(activePanel + "sheet") : null;
+  if (!sheet || sheet.hidden) return;
+  if (e.key === "Escape") { e.preventDefault(); closePanel(); return; }
+  if (e.key !== "Tab") return;
+  const items = [...sheet.querySelectorAll('button, a[href], input, [tabindex="0"]')].filter(el => !el.disabled);
+  if (!items.length) return;
+  const first = items[0], last = items[items.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
+
+document.addEventListener("click", e => {
+  const zoom = e.target.closest("[data-zoom-src]");
+  if (zoom) {
+    openFullIllusMap(zoom.dataset.zoomSrc, zoom.dataset.zoomCap || "圖片預覽");
+    return;
+  }
+  const button = e.target.closest("[data-place]");
+  if (button) copyTxt(button.dataset.place);
+});
+document.addEventListener("keydown", e => {
+  if (e.key !== "Enter" && e.key !== " ") return;
+  const el = e.target.closest('[role="button"][tabindex="0"]');
+  if (el) {
+    e.preventDefault();
+    el.click();
+  }
+});
+
+/* ===== router ===== */
+const PAGES = { home: renderHome, plan: renderPlan, orders: renderOrders, list: renderList, info: renderInfo };
+const pageScroll = {};
+const pageDetails = {};
+function go(tab, arg, fromHistory = false) {
+  if (!PAGES[tab]) tab = "home";
+  if (toolsOpen) closeTools();
+  if (openFloatKey) closeFloatSwitch();
+  const oldPage = document.querySelector(".page.active");
+  if (oldPage) {
+    const oldTab = oldPage.id.slice(5);
+    pageScroll[oldTab] = window.scrollY;
+    pageDetails[oldTab] = [...oldPage.querySelectorAll("details")].map(el => el.open);
+  }
+  if (oldPage && oldPage.id === "page-" + tab && arg === undefined && !fromHistory) return;
+  if (tab === "plan" && typeof arg === "number") setActiveSelIdx(arg);
+  if (tab === "orders" && typeof arg === "string") {
+    const map = { "sec-fl": "fl", "sec-ho": "ho", "sec-ce": "ce", "sec-rs": "rs", fl: "fl", ho: "ho", ce: "ce", rs: "rs" };
+    if (map[arg]) ordersTab = map[arg];
+  }
+  if (tab === "list" && typeof arg === "number") listMode = arg;
+  document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+  document.querySelectorAll("#tabbar .tab").forEach(t => {
+    t.classList.toggle("active", t.dataset.tab === tab);
+    if (t.dataset.tab === tab) t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current");
+  });
+  $("#page-" + tab).classList.add("active");
+  PAGES[tab]();
+  if (arg === undefined && tab !== "orders" && pageDetails[tab]) {
+    document.querySelectorAll("#page-" + tab + " details").forEach((el, i) => { el.open = !!pageDetails[tab][i]; });
+  }
+  if (typeof arg === "string" && arg !== "sec-ce" && document.getElementById(arg)) {
+    document.getElementById(arg).scrollIntoView({ block: "start" });
+  } else {
+    window.scrollTo({ top: arg === undefined ? (pageScroll[tab] || 0) : 0 });
+  }
+  if (!fromHistory && location.hash !== "#" + tab) history.pushState(null, "", "#" + tab);
+}
+window.go = go;
+window.addEventListener("popstate", () => {
+  if (activePanel) { closePanelDom(); return; }
+  closeTools();
+  closeFloatSwitch();
+  go(location.hash.slice(1), undefined, true);
+});
+document.querySelectorAll("#tabbar .tab").forEach(t => t.addEventListener("click", () => go(t.dataset.tab)));
+
+/* ===== init ===== */
+let swReady = false;
+if ("caches" in window) {
+  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v44").forEach(k => caches.delete(k))).catch(() => {});
+}
+if ("serviceWorker" in navigator && location.protocol !== "file:") {
+  navigator.serviceWorker.register("sw.js?v=44").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
+}
+window.addEventListener("online", updateOfflineNote);
+window.addEventListener("offline", updateOfflineNote);
+
+const initTab = (location.hash || "#home").slice(1);
+const ti = todayDayIndex();
+if (ti >= 0) selDay = ti;
+history.replaceState(null, "", "#" + (PAGES[initTab] ? initTab : "home"));
+go(PAGES[initTab] ? initTab : "home", undefined, true);
+
+setInterval(() => {
+  const active = document.querySelector(".page.active");
+  if (!active) return;
+  if (active.id === "page-home" && tripPhase() === "during") renderHome();
+}, 60000);

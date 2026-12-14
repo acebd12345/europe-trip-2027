@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F7F4EE">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Europa 27">
+<meta name="robots" content="noindex, nofollow">
+<title>歐洲冬旅 — Europa 27｜倫敦・巴塞・巴黎・中歐方案 C</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;700&display=swap">
+<link rel="stylesheet" href="styles.css?v=44">
+<link rel="stylesheet" href="europa-winter.css?v=44">
+</head>
+<body>
+
+<main id="app" style="display:none">
+  <section id="page-home" class="page active"></section>
+  <section id="page-plan" class="page"></section>
+  <section id="page-orders" class="page"></section>
+  <section id="page-list" class="page"></section>
+  <section id="page-info" class="page"></section>
+</main>
+
+<nav id="tabbar" aria-label="主要導覽" style="display:none">
+  <button class="tab active" data-tab="home">
+    <span class="tab-ico" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 10.5L12 3l9 7.5V21h-6v-6.5H9V21H3V10.5Z"/>
+      </svg>
+    </span>
+    <span>首頁</span>
+  </button>
+  <button class="tab" data-tab="plan">
+    <span class="tab-ico" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="5" width="18" height="16" rx="2.5"/>
+        <path d="M8 3v4M16 3v4M3 10h18M8 14h2M14 14h2"/>
+      </svg>
+    </span>
+    <span>行程表</span>
+  </button>
+  <button class="tab" data-tab="orders">
+    <span class="tab-ico" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 7h20v3.5a2 2 0 0 0 0 3V17H2v-3.5a2 2 0 0 0 0-3V7Z"/>
+        <path d="M15 7v10" stroke-dasharray="2 2.5"/>
+      </svg>
+    </span>
+    <span>車票住宿</span>
+  </button>
+  <button class="tab" data-tab="list">
+    <span class="tab-ico" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 5H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-4"/>
+        <rect x="9" y="3" width="6" height="4" rx="1"/>
+        <path d="M8.5 13.5l2.2 2.2 4.8-4.8"/>
+      </svg>
+    </span>
+    <span>準備清單</span>
+  </button>
+  <button class="tab" data-tab="info">
+    <span class="tab-ico" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9"/>
+        <path d="M12 8h.01M11 12h1v4h1"/>
+      </svg>
+    </span>
+    <span>百寶袋</span>
+  </button>
+</nav>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="skyline-art.js?v=44"></script>
+<script src="enc.js?v=44"></script>
+<script src="gate.js?v=44"></script>
+</body>
+</html>

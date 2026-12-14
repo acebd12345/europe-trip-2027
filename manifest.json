@@ -1,0 +1,14 @@
+{
+  "name": "2027 歐洲冬旅手札 — Europa 27",
+  "short_name": "Europa 27",
+  "description": "2027/1/29–3/4 倫敦・巴塞隆納・巴黎＋中歐五城方案 C 旅行手札",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F7F4EE",
+  "theme_color": "#F7F4EE",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
