@@ -661,18 +661,8 @@ const GEO_FEATURES = {
       [50.0865, 14.4105], [50.0915, 14.4150], [50.0942, 14.4265]
     ]
   },
-  ck: {
-    riverName: "Vltava 伏爾塔瓦河（ČK 曲流）",
-    riverColor: "#C5E6F9",
-    riverStroke: "#5E9ED4",
-    river: [
-      [48.8075, 14.3110], [48.8095, 14.3135], [48.8092, 14.3168],
-      [48.8112, 14.3182], [48.8124, 14.3156], [48.8118, 14.3125],
-      [48.8135, 14.3122], [48.8152, 14.3155]
-    ]
-  },
   night: {
-    riverName: "Duna 多瑙河（EN 476 出發端）",
+    riverName: "Duna 多瑙河（EN 10476 出發端）",
     riverColor: "#BDEAE0",
     riverStroke: "#4CA390",
     river: [
@@ -2488,7 +2478,7 @@ function renderInfo() {
 
       <div class="eu-info-logout">
         <button type="button" class="eu-list-reset" onclick="if(confirm('登出後這支手機下次須重新輸入密碼，確定登出？'))forgetDevice()">登出 · 忘記這台裝置</button>
-        <p>倫敦・巴塞隆納・巴黎・中歐五城 · 更新於 ${esc(DATA.updated)}</p>
+        <p>倫敦・巴塞隆納・巴黎・中歐四城 · 更新於 ${esc(DATA.updated)}</p>
       </div>`;
   }
 
@@ -3172,10 +3162,10 @@ document.querySelectorAll("#tabbar .tab").forEach(t => t.addEventListener("click
 /* ===== init ===== */
 let swReady = false;
 if ("caches" in window) {
-  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v54").forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v55").forEach(k => caches.delete(k))).catch(() => {});
 }
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
-  navigator.serviceWorker.register("sw.js?v=54").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=55").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
 }
 window.addEventListener("online", updateOfflineNote);
 window.addEventListener("offline", updateOfflineNote);

@@ -96,7 +96,7 @@ function panorama(key, n) {
     const wy = 83 + ((seed + i * 11) % 10);
     return (i + seed) % 2 === 0 ? '<rect x="' + wx + '" y="' + wy + '" width="1.8" height="2.8" rx="0.4" fill="#F4C97A" opacity="0.48"/>' : '';
   }) + '</g>';
-  const nightSky = '<g class="sky-night" stroke="none">' + moon + stars + '</g>';
+  const nightSky = (moon ? '<g class="sky-night sky-moon" stroke="none">' + moon + '</g>' : '') + '<g class="sky-night sky-stars" stroke="none">' + stars + '</g>';
   const reflection = thin(seq(10 * n, i => P('M' + i * 10 + ' ' + (103 + i % 3 * 3) + 'h' + (4 + (i * 7) % 13))));
   return '<svg viewBox="0 0 ' + W + ' 112" preserveAspectRatio="none" fill="var(--paper)" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' + daySky + nightSky + clouds + ink(far, .095) + alpha(.42, terrace) + nightLights + (scenes[key] || []).map(([x, a, s]) => G(W * x, 99, s || 1, a)).join('') + trees + P('M0 99H' + W) + alpha(.66, reflection) + '</svg>';
 }
