@@ -33,7 +33,7 @@
     document.getElementById("app").style.display = "";
     document.getElementById("tabbar").style.display = "";
     const s = document.createElement("script");
-    s.src = "app.js?v=44";
+    s.src = "app.js?v=45";
     document.body.appendChild(s);
   }
 

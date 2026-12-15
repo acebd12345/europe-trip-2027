@@ -2559,6 +2559,7 @@ function detectEuCity(lat, lng) {
   if (typeof lng === "number" && lng < 1) return "lon";
   if (lat < 43.5) return "bcn";
   if (typeof lng === "number" && lng < 6) return "par";
+  if (lat > 48.7 && lat < 49.0 && lng > 14.1 && lng < 14.5) return "ck";
   if (lat > 49.3) return "prg";
   if (typeof lng === "number" && lng < 14.2) return "szg";
   return "vie";
@@ -2570,7 +2571,8 @@ const CITY_NAME = {
   bud: `${ICO.bud} 布達佩斯`,
   vie: `${ICO.vie} 維也納`,
   szg: `${ICO.szg} 薩爾斯堡`,
-  prg: `${ICO.prg} 布拉格`
+  prg: `${ICO.prg} 布拉格`,
+  ck: `${ICO.prg} 庫倫洛夫`
 };
 const ALL_CITIES = [
   { k: "all", lbl: "全部", ico: "" },
@@ -2580,7 +2582,8 @@ const ALL_CITIES = [
   { k: "bud", lbl: "布達佩斯", ico: ICO.bud },
   { k: "vie", lbl: "維也納", ico: ICO.vie },
   { k: "szg", lbl: "薩爾斯堡", ico: ICO.szg },
-  { k: "prg", lbl: "布拉格", ico: ICO.prg }
+  { k: "prg", lbl: "布拉格", ico: ICO.prg },
+  { k: "ck", lbl: "庫倫洛夫", ico: ICO.prg }
 ];
 function cityFilterChips(selected, fnName, items) {
   return ALL_CITIES.map(c => {
@@ -2656,7 +2659,7 @@ function renderMart() {
         <div><span class="eyebrow">${ICO.sparkle} SUPERMARKET PICKER ${ICO.sparkle}</span><div class="fs-title">${ICO.cart} 住宿周邊超市任你選</div></div>
         <button class="fs-close" onclick="closePanel()" aria-label="關閉">${ICO.close}</button>
       </div>
-      <div class="fs-center">${ICO.bulb} 已整理英西法＋中歐四城住處周邊超市與營業時間，奧地利留意週日車站門市有開！</div>
+      <div class="fs-center">${ICO.bulb} 已整理英西法＋中歐五城住處周邊超市與營業時間，奧地利留意週日車站門市有開！</div>
       <div class="fs-chip-label">篩選城市</div>
       <div class="fs-chips sub-chips" aria-label="篩選城市">${cityFilterChips(martState.city, "setMartCity", all)}</div>
       <div class="fs-list">${cards}</div>
@@ -3071,10 +3074,10 @@ document.querySelectorAll("#tabbar .tab").forEach(t => t.addEventListener("click
 /* ===== init ===== */
 let swReady = false;
 if ("caches" in window) {
-  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v44").forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v45").forEach(k => caches.delete(k))).catch(() => {});
 }
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
-  navigator.serviceWorker.register("sw.js?v=44").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=45").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
 }
 window.addEventListener("online", updateOfflineNote);
 window.addEventListener("offline", updateOfflineNote);
