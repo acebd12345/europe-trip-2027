@@ -58,6 +58,16 @@
   --blue-soft: #EDF2F7;
   --blue-deep: #143451;
 
+  --sky-lon: #9E342D;
+  --sky-bcn: #AE5026;
+  --sky-par: #1F4466;
+  --sky-vie: #896123;
+  --sky-szg: #25577D;
+  --sky-bud: #1E5A4C;
+  --sky-night: #374164;
+  --sky-prg: #724267;
+  --sky-tpe: #143451;
+
   --radius: 16px;
   --serif: "Noto Serif TC", "Songti TC", Georgia, serif;
   --sans: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", sans-serif;
@@ -3190,4 +3200,507 @@ time,
   font-weight: 700;
   text-decoration: none;
   white-space: nowrap;
+}
+
+/* Home Top-Right Theme Toggle */
+.eu-intro-right {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
+}
+.eu-theme-btn {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--navy);
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.1s ease;
+}
+.eu-theme-btn:active {
+  transform: scale(0.95);
+}
+.eu-theme-btn svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+@media (max-width: 350px) {
+  .eu-intro { gap: 8px; }
+  .eu-intro-right { gap: 5px; }
+  .eu-count { padding: 5px 9px; font-size: 11px; }
+  .eu-theme-btn { width: 32px; height: 32px; min-width: 32px; min-height: 32px; }
+}
+
+/* ===== Midnight Navy Editorial Dark Mode ([data-theme="dark"]) ===== */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --paper: #0B1520;
+  --card: #122030;
+  --ink: #EEF1F4;
+  --ink-soft: #A6B5C6;
+  --ink-faint: #76899E;
+  --line: #22364B;
+  --shadow-edge: rgba(0, 0, 0, 0.42);
+
+  --navy: #1E4469;
+  --navy-deep: #0E2236;
+  --gold: #E5C68D;
+  --gold-deep: #E5C68D;
+  --gold-soft: rgba(229, 198, 141, 0.14);
+
+  --lon-main: #E87C75;
+  --lon-soft: rgba(232, 124, 117, 0.16);
+  --lon-edge: rgba(232, 124, 117, 0.34);
+
+  --bcn-main: #EB9866;
+  --bcn-soft: rgba(235, 152, 102, 0.16);
+  --bcn-edge: rgba(235, 152, 102, 0.34);
+
+  --par-main: #7CB2E4;
+  --par-soft: rgba(124, 178, 228, 0.16);
+  --par-edge: rgba(124, 178, 228, 0.34);
+
+  --ce-main: #5EC2A9;
+  --ce-soft: rgba(94, 194, 169, 0.16);
+  --ce-edge: rgba(94, 194, 169, 0.34);
+
+  --bud-main: #5EC2A9;
+  --bud-soft: rgba(94, 194, 169, 0.16);
+  --bud-edge: rgba(94, 194, 169, 0.34);
+
+  --vie-main: #E5BD72;
+  --vie-soft: rgba(229, 189, 114, 0.16);
+  --vie-edge: rgba(229, 189, 114, 0.34);
+
+  --szg-main: #77B9E8;
+  --szg-soft: rgba(119, 185, 232, 0.16);
+  --szg-edge: rgba(119, 185, 232, 0.34);
+
+  --prg-main: #E2869A;
+  --prg-soft: rgba(226, 134, 154, 0.16);
+  --prg-edge: rgba(226, 134, 154, 0.34);
+
+  --ck-main: #E6857D;
+  --ck-soft: rgba(230, 133, 125, 0.16);
+  --ck-edge: rgba(230, 133, 125, 0.34);
+
+  --night-main: #A4B5E6;
+  --night-soft: rgba(164, 181, 230, 0.16);
+  --night-edge: rgba(164, 181, 230, 0.34);
+
+  --sky-lon: #E87C75;
+  --sky-bcn: #EB9866;
+  --sky-par: #7CB2E4;
+  --sky-vie: #E5BD72;
+  --sky-szg: #77B9E8;
+  --sky-bud: #5EC2A9;
+  --sky-night: #A4B5E6;
+  --sky-prg: #D88EC5;
+  --sky-tpe: #9EC5E8;
+
+  --green: #52C198;
+  --green-soft: rgba(82, 193, 152, 0.16);
+  --orange: #EB7E68;
+  --orange-soft: rgba(235, 126, 104, 0.16);
+  --brown: #EEF1F4;
+  --red: #EC7A6D;
+  --red-soft: rgba(236, 122, 109, 0.16);
+  --blue-soft: rgba(124, 178, 228, 0.15);
+  --blue-deep: #9EC5E8;
+}
+
+[data-theme="dark"] body {
+  background: #070E16;
+  color: var(--ink);
+}
+[data-theme="dark"] #app {
+  background: var(--paper);
+  border-inline-color: rgba(229, 198, 141, 0.08);
+  box-shadow: 0 14px 48px rgba(0, 0, 0, 0.55);
+}
+[data-theme="dark"] #tabbar {
+  background: rgba(11, 21, 32, 0.94);
+  border-top-color: var(--line);
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.42);
+}
+[data-theme="dark"] #tabbar .tab {
+  color: var(--ink-soft);
+}
+[data-theme="dark"] #tabbar .tab.active {
+  color: var(--gold);
+}
+[data-theme="dark"] #toast {
+  background: #1B3148;
+  color: #EEF1F4;
+  border: 1px solid rgba(229, 198, 141, 0.35);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+/* Global Controls, Buttons & Badges */
+[data-theme="dark"] .abtn {
+  background: #18293C;
+  color: var(--ink);
+  border-color: var(--line);
+  box-shadow: none;
+}
+[data-theme="dark"] .abtn.primary {
+  background: var(--navy);
+  color: #FFFFFF;
+  border-color: rgba(229, 198, 141, 0.25);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+[data-theme="dark"] .btn-green {
+  background: #1E6B52;
+  color: #FFFFFF;
+  border-color: #2A8265;
+  box-shadow: none;
+}
+[data-theme="dark"] .badge.lon,
+[data-theme="dark"] .badge.cm {
+  border-color: var(--lon-edge);
+}
+[data-theme="dark"] .badge.bcn,
+[data-theme="dark"] .badge.bkk {
+  border-color: var(--bcn-edge);
+}
+[data-theme="dark"] .badge.par {
+  border-color: var(--par-edge);
+}
+[data-theme="dark"] .badge.ce,
+[data-theme="dark"] .badge.bud {
+  border-color: var(--bud-edge);
+}
+[data-theme="dark"] .badge.vie {
+  border-color: var(--vie-edge);
+}
+[data-theme="dark"] .badge.szg {
+  border-color: var(--szg-edge);
+}
+[data-theme="dark"] .badge.prg {
+  border-color: var(--prg-edge);
+}
+[data-theme="dark"] .badge.ck {
+  border-color: var(--ck-edge);
+}
+[data-theme="dark"] .badge.night {
+  border-color: var(--night-edge);
+}
+[data-theme="dark"] .badge.tpe,
+[data-theme="dark"] .badge.gold {
+  border-color: rgba(229, 198, 141, 0.34);
+}
+[data-theme="dark"] .badge.red {
+  border-color: rgba(236, 122, 109, 0.34);
+}
+
+/* Top Bars & Intro */
+[data-theme="dark"] .eu-sim-bar {
+  background: rgba(229, 198, 141, 0.1);
+  border-color: rgba(229, 198, 141, 0.25);
+  color: var(--ink);
+}
+[data-theme="dark"] .eu-sim-bar a {
+  color: var(--gold);
+}
+[data-theme="dark"] .eu-offline-bar {
+  border-color: rgba(236, 122, 109, 0.34);
+}
+[data-theme="dark"] .eu-theme-btn {
+  background: #16273A;
+  border-color: rgba(229, 198, 141, 0.28);
+  color: var(--gold);
+}
+[data-theme="dark"] .eu-count {
+  background: rgba(229, 198, 141, 0.12);
+  border-color: rgba(229, 198, 141, 0.28);
+  color: var(--ink-soft);
+}
+[data-theme="dark"] .eu-count b {
+  color: var(--gold);
+}
+[data-theme="dark"] .eu-ticket,
+[data-theme="dark"] .eu-live-bar {
+  background: linear-gradient(145deg, #132D47 0%, #0D2034 100%);
+  border: 1px solid rgba(229, 198, 141, 0.2);
+}
+
+/* Card Surfaces across Pages 1–5 & Legacy Fallbacks */
+[data-theme="dark"] .c-stamp {
+  background: var(--card) !important;
+  border-color: var(--line) !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28) !important;
+}
+[data-theme="dark"] .eu-home-card,
+[data-theme="dark"] .eu-card-link.standalone,
+[data-theme="dark"] .eu-next-card,
+[data-theme="dark"] .eu-rain-card,
+[data-theme="dark"] .eu-day-card,
+[data-theme="dark"] .eu-note,
+[data-theme="dark"] .eu-tool-chip,
+[data-theme="dark"] .eu-ev-card,
+[data-theme="dark"] .hotelblock,
+[data-theme="dark"] .hotelblock.ce-draft,
+[data-theme="dark"] .eu-tl-link,
+[data-theme="dark"] .tm-opt,
+[data-theme="dark"] .eu-sheet-block,
+[data-theme="dark"] .eu-todo-group,
+[data-theme="dark"] .eu-rsv-card,
+[data-theme="dark"] .eu-ord-tip,
+[data-theme="dark"] .eu-list-summary,
+[data-theme="dark"] .eu-list-card,
+[data-theme="dark"] .eu-list-empty,
+[data-theme="dark"] .eu-list-reset,
+[data-theme="dark"] .eu-info-card,
+[data-theme="dark"] .eu-chip,
+[data-theme="dark"] .eu-tel-tile,
+[data-theme="dark"] .eu-badge-pill,
+[data-theme="dark"] .eu-daybar .daypill,
+[data-theme="dark"] .card,
+[data-theme="dark"] .fc,
+[data-theme="dark"] .fs-card {
+  background: var(--card);
+  border-color: var(--line);
+  color: var(--ink);
+}
+[data-theme="dark"] .eu-tool-chip.primary,
+[data-theme="dark"] .eu-tl-link.primary,
+[data-theme="dark"] .eu-chip.on,
+[data-theme="dark"] .eu-conv-cur button.sel,
+[data-theme="dark"] .eu-exp-add,
+[data-theme="dark"] .eu-filter-pill.on {
+  background: var(--navy);
+  border-color: rgba(229, 198, 141, 0.28);
+  color: #FFFFFF;
+}
+[data-theme="dark"] .eu-filter-pill,
+[data-theme="dark"] .chip {
+  background: #162638;
+  border-color: var(--line);
+  color: var(--ink-soft);
+}
+[data-theme="dark"] .chip.on {
+  background: var(--navy);
+  border-color: rgba(229, 198, 141, 0.3);
+  color: #FFFFFF;
+}
+
+/* Recessed Tracks & Active Segmented Tabs */
+[data-theme="dark"] .eu-prog,
+[data-theme="dark"] .seg.branch-seg.eu-plan-seg,
+[data-theme="dark"] .eu-step,
+[data-theme="dark"] #mapsheet .fs-seg,
+[data-theme="dark"] .eu-ord-tabs,
+[data-theme="dark"] #page-list .eu-seg,
+[data-theme="dark"] .eu-info-pill,
+[data-theme="dark"] .eu-fx-cell,
+[data-theme="dark"] .eu-exp-del,
+[data-theme="dark"] .eu-exp-total,
+[data-theme="dark"] .eu-scam-act,
+[data-theme="dark"] .eu-bud-row.total,
+[data-theme="dark"] .eu-info-note-box,
+[data-theme="dark"] .eu-bud-detail.total,
+[data-theme="dark"] .eu-now-line,
+[data-theme="dark"] .fs-note,
+[data-theme="dark"] .fc-dist,
+[data-theme="dark"] .fc-rec,
+[data-theme="dark"] .bnote {
+  background: #172739;
+  border-color: var(--line);
+  color: var(--ink);
+}
+[data-theme="dark"] .fs-note,
+[data-theme="dark"] .fc-dist,
+[data-theme="dark"] .fc-rec {
+  color: var(--gold);
+}
+[data-theme="dark"] .seg.branch-seg.eu-plan-seg button.sel,
+[data-theme="dark"] .seg.branch-seg.eu-plan-seg button.sel-ce,
+[data-theme="dark"] #mapsheet .fs-seg button.sel,
+[data-theme="dark"] .eu-ord-tabs button.sel,
+[data-theme="dark"] #page-list .eu-seg button.sel,
+[data-theme="dark"] .tm-opt.active {
+  background: #233A52;
+  color: var(--ink);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
+}
+
+/* Hairline Dividers, Checkboxes & States */
+[data-theme="dark"] .eu-task-row,
+[data-theme="dark"] .eu-remind-row,
+[data-theme="dark"] #todosheet .chk,
+[data-theme="dark"] .eu-pnr-row,
+[data-theme="dark"] .eu-ce-tbl td,
+[data-theme="dark"] .eu-rsv-desc,
+[data-theme="dark"] .eu-list-head,
+[data-theme="dark"] .eu-chk,
+[data-theme="dark"] .eu-exp-item,
+[data-theme="dark"] .eu-tip-row,
+[data-theme="dark"] .eu-phrase-row,
+[data-theme="dark"] .eu-tel-item,
+[data-theme="dark"] .eu-info-acc,
+[data-theme="dark"] .eu-info-acc.nested,
+[data-theme="dark"] .eu-bud-row,
+[data-theme="dark"] .eu-bud-detail,
+[data-theme="dark"] .eu-winter-row,
+[data-theme="dark"] .eu-credit-row {
+  border-color: #1D3044;
+}
+[data-theme="dark"] .eu-task-row:active {
+  background: #17283A;
+}
+[data-theme="dark"] .eu-box,
+[data-theme="dark"] .eu-chk-box,
+[data-theme="dark"] #todosheet .chk .box {
+  background: #0F1D2B;
+  border-color: #34506D;
+}
+[data-theme="dark"] .eu-chk.done .eu-chk-box,
+[data-theme="dark"] .eu-task-row.done .eu-box,
+[data-theme="dark"] #todosheet .chk.done .box {
+  background: var(--green);
+  border-color: var(--green);
+  color: #0B1520;
+}
+[data-theme="dark"] .eu-ev-warn {
+  background: rgba(236, 122, 109, 0.12);
+  border-color: rgba(236, 122, 109, 0.28);
+  color: #F4A59C;
+}
+[data-theme="dark"] #page-plan .ev-ref-nav {
+  background: rgba(124, 178, 228, 0.14);
+  border-color: rgba(124, 178, 228, 0.3);
+  color: #A6D0F5;
+}
+[data-theme="dark"] #page-plan .copy-place {
+  border-bottom-color: rgba(166, 208, 245, 0.4);
+}
+[data-theme="dark"] #app input,
+[data-theme="dark"] #app select,
+[data-theme="dark"] #app textarea,
+[data-theme="dark"] .fs-panel input,
+[data-theme="dark"] .fs-panel select,
+[data-theme="dark"] .fs-panel textarea {
+  background: #0F1D2B;
+  color: var(--ink);
+  border-color: var(--line);
+}
+[data-theme="dark"] #app input::placeholder,
+[data-theme="dark"] .fs-panel input::placeholder {
+  color: var(--ink-faint);
+}
+
+/* Panoramic City Skyline & Daybar (#page-plan) */
+[data-theme="dark"] #page-plan .eu-daybar {
+  background: rgba(11, 21, 32, 0.94);
+}
+[data-theme="dark"] .eu-sky-part {
+  color: #5D7187;
+}
+[data-theme="dark"] .eu-sky-part.active {
+  color: var(--c);
+}
+[data-theme="dark"] .eu-sky-city svg .sun {
+  opacity: 0.24;
+}
+[data-theme="dark"] #page-plan .eu-sky-strip .eu-sky-day {
+  color: var(--ink-soft);
+}
+[data-theme="dark"] #page-plan .eu-sky-strip .eu-sky-day[aria-pressed="true"] > div {
+  background: var(--c);
+  color: #0B1520;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.38);
+}
+[data-theme="dark"] #page-plan .eu-sky-strip .eu-sky-day[aria-pressed="true"] small,
+[data-theme="dark"] #page-plan .eu-sky-strip .eu-sky-day[aria-pressed="true"] time {
+  color: #0B1520;
+}
+
+/* Password Unlock Gate (#gate) */
+[data-theme="dark"] #gate {
+  background: #0B1520;
+}
+[data-theme="dark"] #gate .eu-gate-card {
+  background: #122030;
+  border-color: rgba(229, 198, 141, 0.2);
+  box-shadow: 0 22px 52px rgba(0, 0, 0, 0.55);
+}
+[data-theme="dark"] #gate .eu-gate-banner {
+  background: linear-gradient(165deg, #0E263D 0%, #163350 100%);
+}
+[data-theme="dark"] #gate .eu-gate-field {
+  background: #0C1825;
+  border-color: #263C52;
+}
+[data-theme="dark"] #gate .eu-gate-field:focus-within {
+  background: #102031;
+  border-color: #E5C68D;
+}
+[data-theme="dark"] #gate .eu-gate-field.invalid {
+  background: #1A1822;
+  border-color: #EC7A6D;
+}
+[data-theme="dark"] #gate .eu-gate-eye:hover {
+  color: #E5C68D;
+}
+[data-theme="dark"] #gate .eu-gate-remember input {
+  accent-color: #E5C68D;
+}
+[data-theme="dark"] #gate #gate-go {
+  background: #E5C68D;
+  color: #0E2133;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+/* Bottom Sheets, Floating Helper & Maps */
+[data-theme="dark"] .fs-panel {
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.55);
+}
+[data-theme="dark"] .fs-close {
+  background: #18293C;
+  border-color: var(--line);
+  color: var(--ink);
+}
+[data-theme="dark"] .fs-chips .chip,
+[data-theme="dark"] .fs-chips.sub-chips .chip {
+  background: #162638;
+  border-color: var(--line);
+  color: var(--ink-soft);
+}
+[data-theme="dark"] .fs-chips .chip.on {
+  background: var(--navy);
+  border-color: rgba(229, 198, 141, 0.3);
+  color: #FFFFFF;
+}
+[data-theme="dark"] .tm-opt svg {
+  color: var(--gold);
+}
+[data-theme="dark"] .food-fab.tm-fab {
+  background: #1C3E60;
+  border-color: rgba(229, 198, 141, 0.32);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+[data-theme="dark"] #tm-scrim {
+  background: rgba(4, 10, 16, 0.52);
+}
+[data-theme="dark"] .svg-map-wrap {
+  background: #0E1B29;
+  border-color: var(--line);
+}
+[data-theme="dark"] #mapsheet .leaflet-container {
+  background: #0E1B29;
+}
+[data-theme="dark"] #mapsheet .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.86) contrast(0.92) saturate(0.82);
 }

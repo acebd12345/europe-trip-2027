@@ -2,6 +2,59 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
+/* ===== 深淺色主題管理（預設跟隨系統 + 手動切換）===== */
+const THEME_KEY = "eu_theme";
+const themeMql = typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+const sysDark = () => !!(themeMql && themeMql.matches);
+function getThemePref() {
+  try {
+    const v = localStorage.getItem(THEME_KEY);
+    return v === "dark" || v === "light" ? v : "auto";
+  } catch (e) { return "auto"; }
+}
+function syncThemeBtn() {
+  const btn = document.getElementById("theme-toggle");
+  if (!btn) return;
+  const isDark = document.documentElement.dataset.theme === "dark";
+  const label = isDark ? "切換為淺色模式" : "切換為深色模式";
+  btn.setAttribute("aria-pressed", String(isDark));
+  btn.setAttribute("aria-label", label);
+  btn.setAttribute("title", label);
+  btn.innerHTML = isDark
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2.5 12h2M19.5 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.2 14.5A8.2 8.2 0 0 1 9.5 3.8a8.5 8.5 0 1 0 10.7 10.7Z"/></svg>';
+}
+function applyTheme(pref = getThemePref()) {
+  const eff = pref === "dark" ? "dark" : pref === "light" ? "light" : (sysDark() ? "dark" : "light");
+  document.documentElement.dataset.theme = eff;
+  document.documentElement.dataset.themePref = pref;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", eff === "dark" ? "#0B1520" : "#F7F4EE");
+  syncThemeBtn();
+}
+window.toggleTheme = function () {
+  const cur = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+  const next = cur === "dark" ? "light" : "dark";
+  const sys = sysDark() ? "dark" : "light";
+  const pref = next === sys ? "auto" : next;
+  try {
+    if (pref === "auto") localStorage.removeItem(THEME_KEY);
+    else localStorage.setItem(THEME_KEY, pref);
+  } catch (e) {}
+  applyTheme(pref);
+  if (typeof toast === "function") {
+    toast(next === "dark"
+      ? (pref === "auto" ? "已切換深色模式（跟隨系統）" : "已切換深色模式")
+      : (pref === "auto" ? "已切換淺色模式（跟隨系統）" : "已切換淺色模式"));
+  }
+};
+if (themeMql) {
+  const onSysThemeChange = () => { if (getThemePref() === "auto") applyTheme("auto"); };
+  if (themeMql.addEventListener) themeMql.addEventListener("change", onSysThemeChange);
+  else if (themeMql.addListener) themeMql.addListener(onSysThemeChange);
+}
+applyTheme();
+
 function tripTimeZone(now = new Date()) {
   const ms = now.getTime();
   if (ms < Date.parse("2027-01-29T13:15:00Z")) return "Asia/Taipei";   // 出發前（台北時間）
@@ -476,10 +529,14 @@ function renderHome() {
         <h1>歐洲冬旅</h1>
         <p class="eu-sub">2027.01.29 — 03.04 · 7 國</p>
       </div>
-      ${countHtml}
+      <div class="eu-intro-right">
+        ${countHtml}
+        <button type="button" id="theme-toggle" class="eu-theme-btn" onclick="toggleTheme()" aria-label="切換深淺色模式"></button>
+      </div>
     </div>
     ${bodyHtml}`;
   updateOfflineNote();
+  syncThemeBtn();
 }
 
 function updateOfflineNote() {
@@ -1501,16 +1558,16 @@ window.togglePlanExpandAll = function () {
 };
 
 const SKYLINE_GROUPS = [
-  ["lon", "倫敦", 4, "#9e342d"],
-  ["bcn", "巴塞隆納", 5, "#ae5026"],
-  ["par", "巴黎", 5, "#1f4466"],
-  ["vie", "維也納", 1, "#896123"],
-  ["szg", "薩爾斯堡", 3, "#25577d"],
-  ["vie", "維也納", 3, "#896123"],
-  ["bud", "布達佩斯", 5, "#1e5a4c"],
-  ["night", "夜車", 1, "#374164"],
-  ["prg", "布拉格", 6, "#724267"],
-  ["tpe", "桃園", 1, "#143451"]
+  ["lon", "倫敦", 4, "var(--sky-lon)"],
+  ["bcn", "巴塞隆納", 5, "var(--sky-bcn)"],
+  ["par", "巴黎", 5, "var(--sky-par)"],
+  ["vie", "維也納", 1, "var(--sky-vie)"],
+  ["szg", "薩爾斯堡", 3, "var(--sky-szg)"],
+  ["vie", "維也納", 3, "var(--sky-vie)"],
+  ["bud", "布達佩斯", 5, "var(--sky-bud)"],
+  ["night", "夜車", 1, "var(--sky-night)"],
+  ["prg", "布拉格", 6, "var(--sky-prg)"],
+  ["tpe", "桃園", 1, "var(--sky-tpe)"]
 ];
 
 function pinSkylineNames() {
@@ -1540,7 +1597,7 @@ function renderPlan() {
   const todayDate = tripNow().date;
 
   let pos = 0;
-  let activeAccent = "#9e342d";
+  let activeAccent = "var(--sky-lon)";
   let jumpOptions = "";
   const skyTrackHtml = SKYLINE_GROUPS.map(([k, name, n, color]) => {
     const first = pos;
@@ -3115,10 +3172,10 @@ document.querySelectorAll("#tabbar .tab").forEach(t => t.addEventListener("click
 /* ===== init ===== */
 let swReady = false;
 if ("caches" in window) {
-  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v51").forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v52").forEach(k => caches.delete(k))).catch(() => {});
 }
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
-  navigator.serviceWorker.register("sw.js?v=51").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=52").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
 }
 window.addEventListener("online", updateOfflineNote);
 window.addEventListener("offline", updateOfflineNote);
