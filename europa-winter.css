@@ -2953,3 +2953,151 @@ time,
 #page-info.page {
   padding-bottom: 140px;
 }
+
+/* ===== Europa 27 Password Unlock Gate (#gate) ===== */
+#gate {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 18px;
+  overflow-y: auto;
+  background: var(--paper, #F7F4EE);
+}
+#gate .eu-gate-card {
+  width: 100%;
+  max-width: 400px;
+  background: #FFFFFF;
+  border: 1px solid var(--line, #E6DFD3);
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgba(22, 40, 60, 0.08);
+}
+.eu-gate-banner {
+  position: relative;
+  overflow: hidden;
+  padding: 24px 22px 22px;
+  background: var(--navy, #16283C);
+  color: #FFFFFF;
+}
+.eu-gate-atlas {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 86% 18%, rgba(229, 184, 122, 0.24), transparent 55%);
+  pointer-events: none;
+}
+.eu-gate-meta {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #E5B87A;
+  margin-bottom: 14px;
+}
+.eu-gate-title {
+  position: relative;
+  margin: 0 0 6px;
+  font-family: var(--serif);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #FFFFFF;
+}
+.eu-gate-route {
+  position: relative;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.78);
+}
+.eu-gate-body {
+  padding: 22px 22px 20px;
+}
+.eu-gate-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink, #1E242B);
+}
+#gate input[type="password"] {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 1.5px solid var(--line, #E6DFD3);
+  border-radius: 12px;
+  background: var(--paper, #F7F4EE);
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--ink, #1E242B);
+  box-shadow: none;
+}
+#gate input[type="password"]::placeholder {
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--ink-faint, #8B8E94);
+}
+#gate input[type="password"]:focus {
+  outline: none;
+  border-color: var(--navy, #16283C);
+  background: #FFFFFF;
+  box-shadow: 0 0 0 3px rgba(22, 40, 60, 0.1);
+}
+#gate .eu-gate-remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 18px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft, #5A6068);
+  cursor: pointer;
+}
+#gate .eu-gate-remember input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--navy, #16283C);
+}
+#gate #gate-go {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--navy, #16283C);
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  box-shadow: none;
+  cursor: pointer;
+  transition: opacity 0.15s ease, transform 0.1s ease;
+}
+#gate #gate-go:active {
+  transform: translateY(1px);
+  box-shadow: none;
+  opacity: 0.92;
+}
+#gate #gate-go:disabled {
+  opacity: 0.68;
+  cursor: default;
+}
+#gate .eu-gate-err {
+  min-height: 18px;
+  margin-top: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  color: #C9404F;
+}
