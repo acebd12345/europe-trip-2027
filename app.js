@@ -10,6 +10,15 @@ function tripTimeZone(now = new Date()) {
   return "Asia/Taipei";                                                // D34 抵台與返國後（台北時間）
 }
 function tripNow(now = new Date()) {
+  if (typeof location !== "undefined" && location.search) {
+    const sim = new URLSearchParams(location.search).get("sim");
+    const m = sim && sim.match(/^(\d{4}-\d{2}-\d{2})(?:[T _](\d{1,2}):(\d{2}))?/);
+    if (m) {
+      const h = m[2] != null ? Math.min(23, Math.max(0, parseInt(m[2], 10))) : 10;
+      const min = m[3] != null ? Math.min(59, Math.max(0, parseInt(m[3], 10))) : 30;
+      return { date: m[1], mins: h * 60 + min, tz: "SIM", isSim: true };
+    }
+  }
   const tz = tripTimeZone(now);
   const p = new Intl.DateTimeFormat("en-CA", {
     timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit",
@@ -293,9 +302,12 @@ window.toggleHomeChk = function(id) {
 
 function renderHome() {
   const phase = tripPhase();
-  const { mins } = tripNow();
+  const { date, mins, isSim } = tripNow();
 
   let statusHtml = `<div class="eu-offline-bar" id="offline-note" hidden><span class="eu-offline-dot"></span><span id="offline-text"></span></div>`;
+  if (isSim) {
+    statusHtml = `<div class="eu-sim-bar"><span>預覽模式 · ${esc(date)} ${fmtClock(mins)}</span><a href="${esc((location.pathname || "./") + location.hash)}">回到真實時間</a></div>` + statusHtml;
+  }
   let countHtml = "";
   let bodyHtml = "";
 
@@ -1873,7 +1885,7 @@ window.savePnr = (k, v) => {
   toast("已儲存訂位代碼於本機");
 };
 
-/* ===== LIST (Europa 27 Redesign) ===== */
+/* ===== LIST ===== */
 let listMode = 0; // 0: 行前任務 | 1: 打包清單 | 2: 每日出門
 let listHideDone = false;
 
@@ -2360,7 +2372,7 @@ function renderInfo() {
     panelHtml = `
       <section class="eu-info-card">
         <div class="eu-info-head">
-          <h2>預算總覽（方案 C）</h2>
+          <h2>預算總覽</h2>
           <span>4 人共同＋中歐 2 人</span>
         </div>
         <div class="eu-bud-label">已確認／已付項目（4 人）</div>
@@ -3074,10 +3086,10 @@ document.querySelectorAll("#tabbar .tab").forEach(t => t.addEventListener("click
 /* ===== init ===== */
 let swReady = false;
 if ("caches" in window) {
-  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v47").forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v48").forEach(k => caches.delete(k))).catch(() => {});
 }
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
-  navigator.serviceWorker.register("sw.js?v=47").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=48").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
 }
 window.addEventListener("online", updateOfflineNote);
 window.addEventListener("offline", updateOfflineNote);

@@ -1,4 +1,4 @@
-/* Europa 27 — Luxury European Winter Editorial Skin over full site-europe PWA */
+/* 歐洲冬旅手札 — Luxury European Winter Editorial Skin over full site-europe PWA */
 :root {
   --paper: #F7F4EE;
   --paper-dot: transparent;
@@ -216,7 +216,7 @@ time,
   color: var(--ink) !important;
 }
 
-/* ===== Page 1 Home Dashboard (Europa 27 + Thailand UX) ===== */
+/* ===== Page 1 Home Dashboard (歐洲冬旅手札 + Thailand UX) ===== */
 .eu-offline-bar[hidden] { display: none; }
 .eu-offline-bar {
   display: flex;
@@ -694,7 +694,7 @@ time,
   color: var(--navy);
 }
 
-/* ===== Page 2 Plan Itinerary (Europa 27 + Thailand UX) ===== */
+/* ===== Page 2 Plan Itinerary (歐洲冬旅手札 + Thailand UX) ===== */
 #page-plan {
   padding-bottom: 96px;
 }
@@ -1373,7 +1373,7 @@ time,
   border-radius: 999px;
 }
 
-/* ===== Restore Floating Helper Pill (.toolmenu) in Europa 27 Style ===== */
+/* ===== Restore Floating Helper Pill (.toolmenu) in 歐洲冬旅手札 Style ===== */
 #page-plan {
   padding-bottom: 136px;
 }
@@ -1557,7 +1557,7 @@ time,
   font-size: 13px;
 }
 
-/* ===== Page 3 Orders (Europa 27) ===== */
+/* ===== Page 3 Orders (歐洲冬旅手札) ===== */
 #page-orders {
   padding-bottom: 96px;
 }
@@ -2175,7 +2175,7 @@ time,
   box-shadow: inset 0 0 0 1.5px var(--c);
 }
 
-/* ===== Page 4 (#page-list) Europa 27 Redesign & New City Tokens (.ck / .night) ===== */
+/* ===== Page 4 (#page-list) 歐洲冬旅手札 Redesign & New City Tokens (.ck / .night) ===== */
 :root {
   --ck-main: #9E342D;
   --ck-soft: #FDEEEF;
@@ -2390,7 +2390,7 @@ time,
   cursor: pointer;
 }
 
-/* ===== Page 5 (#page-info) Europa 27 Redesign ===== */
+/* ===== Page 5 (#page-info) 歐洲冬旅手札 Redesign ===== */
 .eu-info-panel {
   display: flex;
   flex-direction: column;
@@ -2954,7 +2954,7 @@ time,
   padding-bottom: 140px;
 }
 
-/* ===== Europa 27 Password Unlock Gate (#gate) — Version B Minimalist Skyline ===== */
+/* ===== 歐洲冬旅手札 Password Unlock Gate (#gate) — Version B Minimalist Skyline ===== */
 #gate {
   position: fixed;
   inset: 0;
@@ -3171,4 +3171,23 @@ time,
   #gate #gate-go {
     transition: none;
   }
+}
+.eu-sim-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(16, 42, 67, 0.06);
+  border: 1px solid rgba(16, 42, 67, 0.14);
+  font-size: 12.5px;
+  color: #102A43;
+}
+.eu-sim-bar a {
+  color: #8C6429;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
 }
