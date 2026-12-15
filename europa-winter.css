@@ -3600,6 +3600,9 @@ time,
 }
 
 /* Panoramic City Skyline & Daybar (#page-plan) */
+.eu-sky-city svg .sky-night {
+  display: none;
+}
 [data-theme="dark"] #page-plan .eu-daybar {
   background: rgba(11, 21, 32, 0.94);
 }
@@ -3609,8 +3612,17 @@ time,
 [data-theme="dark"] .eu-sky-part.active {
   color: var(--c);
 }
-[data-theme="dark"] .eu-sky-city svg .sun {
-  opacity: 0.24;
+[data-theme="dark"] .eu-sky-city svg .sky-day {
+  display: none;
+}
+[data-theme="dark"] .eu-sky-city svg .sky-night {
+  display: inline;
+}
+[data-theme="dark"] .eu-sky-part:not(.active) .eu-sky-city svg .sky-night {
+  opacity: 0.45;
+}
+[data-theme="dark"] .eu-sky-city svg .sky-clouds {
+  opacity: 0.16;
 }
 [data-theme="dark"] #page-plan .eu-sky-strip .eu-sky-day {
   color: var(--ink-soft);

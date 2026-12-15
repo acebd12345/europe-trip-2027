@@ -72,9 +72,32 @@ function panorama(key, n) {
   const trees = seq(n * 2, i => G(4 + i * 50 + (seed + i * 7) % 14, 99, .52 + (i % 3) * .1, ink(P('M-2 0V-7Q-13 -8 -7 -16Q-8 -20 -5 -22Q0 -34 5 -22Q10 -20 7 -15Q13 -5 2 -7V0Z'), .65)));
   const sx = key === 'lon' ? 105 : key === 'par' ? 93 : W * (n === 1 ? .69 : n === 2 ? .53 : .309);
   const sun = key === 'night' ? '' : '<g class="sun" fill="#e9aa53" stroke="none">' + C(sx, 42, n === 1 ? 21 : 30) + '</g>';
-  const clouds = alpha(.33, thin(seq(n, i => G(i * 100 + 18, 25 + (seed + i * 23) % 32, .87, P('M-12 0H13Q15 -5 19 -3Q24 -11 32 -4Q40 -5 41 0H66M1 5H44M52 5H58')))));
+  const clouds = '<g class="sky-clouds">' + alpha(.33, thin(seq(n, i => G(i * 100 + 18, 25 + (seed + i * 23) % 32, .87, P('M-12 0H13Q15 -5 19 -3Q24 -11 32 -4Q40 -5 41 0H66M1 5H44M52 5H58'))))) + '</g>';
   const birds = seq(Math.floor(n / 2), i => G(i * 202 + 78, 11 + (seed + i) % 10, .91, P('M-7 0Q-3 -1 0 4Q3 -1 7 0M11 -5Q14 -6 16 -3Q18 -6 21 -5')));
+  const daySky = '<g class="sky-day">' + sun + birds + '</g>';
+  const moonY = 26;
+  const moon = key === 'night' ? '' : G(sx, moonY, 1, '<circle cx="1" cy="0" r="18" fill="#E8C984" opacity="0.11"/><path d="M0 -10.5A10.5 10.5 0 1 0 10 5Q-1.8 3.2 0 -10.5Z" fill="#F2D89B"/>');
+  const starCount = n * 6;
+  const stars = seq(starCount, i => {
+    const x = 8 + Math.round(((i * (W - 16)) / Math.max(1, starCount - 1) + ((seed * 17 + i * 29) % 13) - 6) * 10) / 10;
+    const clampedX = Math.max(6, Math.min(W - 6, x));
+    const y = 6 + ((seed + i * 19 + (i % 3) * 11) % 36);
+    if (key !== 'night' && Math.hypot(clampedX - sx, y - moonY) < 18) return '';
+    if (i % 5 === 0) {
+      return '<path transform="translate(' + clampedX + ' ' + y + ')" d="M0 -2.8Q0 0 2.8 0Q0 0 0 2.8Q0 0 -2.8 0Q0 0 0 -2.8Z" fill="#F4DFB0" opacity="0.78"/>';
+    }
+    const r = (0.65 + ((seed + i) % 3) * 0.28).toFixed(2);
+    const op = (0.38 + ((i * 7 + seed) % 5) * 0.11).toFixed(2);
+    const col = i % 2 === 0 ? '#F4DFB0' : '#D8E7F6';
+    return '<circle cx="' + clampedX + '" cy="' + y + '" r="' + r + '" fill="' + col + '" opacity="' + op + '"/>';
+  });
+  const nightLights = '<g class="sky-night" stroke="none">' + seq(n * 4, i => {
+    const wx = i * 25 + 4 + ((seed + i * 7) % 10);
+    const wy = 83 + ((seed + i * 11) % 10);
+    return (i + seed) % 2 === 0 ? '<rect x="' + wx + '" y="' + wy + '" width="1.8" height="2.8" rx="0.4" fill="#F4C97A" opacity="0.48"/>' : '';
+  }) + '</g>';
+  const nightSky = '<g class="sky-night" stroke="none">' + moon + stars + '</g>';
   const reflection = thin(seq(10 * n, i => P('M' + i * 10 + ' ' + (103 + i % 3 * 3) + 'h' + (4 + (i * 7) % 13))));
-  return '<svg viewBox="0 0 ' + W + ' 112" preserveAspectRatio="none" fill="var(--paper)" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' + sun + clouds + birds + ink(far, .095) + alpha(.42, terrace) + (scenes[key] || []).map(([x, a, s]) => G(W * x, 99, s || 1, a)).join('') + trees + P('M0 99H' + W) + alpha(.66, reflection) + '</svg>';
+  return '<svg viewBox="0 0 ' + W + ' 112" preserveAspectRatio="none" fill="var(--paper)" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' + daySky + nightSky + clouds + ink(far, .095) + alpha(.42, terrace) + nightLights + (scenes[key] || []).map(([x, a, s]) => G(W * x, 99, s || 1, a)).join('') + trees + P('M0 99H' + W) + alpha(.66, reflection) + '</svg>';
 }
 window.skylinePanorama = panorama;
