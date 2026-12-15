@@ -2954,86 +2954,124 @@ time,
   padding-bottom: 140px;
 }
 
-/* ===== Europa 27 Password Unlock Gate (#gate) ===== */
+/* ===== Europa 27 Password Unlock Gate (#gate) — Version B Minimalist Skyline ===== */
 #gate {
   position: fixed;
   inset: 0;
   z-index: 200;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px 18px;
+  flex-direction: column;
+  padding: 18px;
   overflow-y: auto;
   background: var(--paper, #F7F4EE);
+  transition: opacity 0.22s ease;
+}
+#gate.leaving {
+  opacity: 0;
+  pointer-events: none;
 }
 #gate .eu-gate-card {
   width: 100%;
-  max-width: 400px;
+  max-width: 396px;
+  margin: auto;
   background: #FFFFFF;
   border: 1px solid var(--line, #E6DFD3);
-  border-radius: 20px;
+  border-radius: 18px;
   overflow: hidden;
-  box-shadow: 0 12px 32px rgba(22, 40, 60, 0.08);
+  box-shadow: 0 8px 24px rgba(20, 52, 81, 0.06);
 }
 .eu-gate-banner {
   position: relative;
   overflow: hidden;
-  padding: 24px 22px 22px;
-  background: var(--navy, #16283C);
+  padding: 22px 22px 0;
+  background: linear-gradient(165deg, #143451 0%, #1B3B5A 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   color: #FFFFFF;
+  text-align: left;
+  border-bottom: 1px solid rgba(229, 198, 141, 0.35);
 }
 .eu-gate-atlas {
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at 86% 18%, rgba(229, 184, 122, 0.24), transparent 55%);
+  background: radial-gradient(circle at 90% 14%, rgba(229, 198, 141, 0.14), transparent 52%);
   pointer-events: none;
 }
-.eu-gate-meta {
+.eu-gate-date {
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.1em;
-  color: #E5B87A;
-  margin-bottom: 14px;
+  line-height: 1.3;
+  color: #E5C68D;
+  margin-bottom: 8px;
 }
 .eu-gate-title {
   position: relative;
   margin: 0 0 6px;
   font-family: var(--serif);
-  font-size: 24px;
+  font-size: 26px;
   font-weight: 700;
   line-height: 1.25;
+  letter-spacing: 0.02em;
   color: #FFFFFF;
 }
 .eu-gate-route {
   position: relative;
   margin: 0;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: rgba(255, 255, 255, 0.78);
+  font-size: 13px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.8);
+}
+.eu-gate-sky {
+  position: relative;
+  margin: 12px -22px 0;
+  height: 66px;
+  overflow: hidden;
+}
+.eu-gate-sky svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0.9;
 }
 .eu-gate-body {
-  padding: 22px 22px 20px;
+  padding: 20px 22px 22px;
 }
 .eu-gate-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  display: block;
   margin-bottom: 8px;
   font-size: 13px;
   font-weight: 700;
   color: var(--ink, #1E242B);
 }
-#gate input[type="password"] {
-  width: 100%;
-  min-height: 46px;
-  padding: 0 14px;
+#gate .eu-gate-field {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
   border: 1.5px solid var(--line, #E6DFD3);
   border-radius: 12px;
   background: var(--paper, #F7F4EE);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+#gate .eu-gate-field:focus-within {
+  border-color: var(--navy, #143451);
+  background: #FFFFFF;
+  box-shadow: 0 0 0 3px rgba(20, 52, 81, 0.08);
+}
+#gate .eu-gate-field.invalid {
+  border-color: #C9404F;
+  background: #FFFFFF;
+}
+#gate .eu-gate-field #gate-pw {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  height: 46px;
+  min-height: 46px;
+  padding: 0 8px 0 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   font-family: inherit;
   font-size: 17px;
   font-weight: 700;
@@ -3041,43 +3079,69 @@ time,
   color: var(--ink, #1E242B);
   box-shadow: none;
 }
-#gate input[type="password"]::placeholder {
+#gate .eu-gate-field #gate-pw::placeholder {
   font-size: 14px;
   font-weight: 500;
   letter-spacing: 0.02em;
   color: var(--ink-faint, #8B8E94);
 }
-#gate input[type="password"]:focus {
+#gate .eu-gate-field #gate-pw:focus {
   outline: none;
-  border-color: var(--navy, #16283C);
-  background: #FFFFFF;
-  box-shadow: 0 0 0 3px rgba(22, 40, 60, 0.1);
+  border: 0;
+  box-shadow: none;
+}
+#gate .eu-gate-eye {
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft, #5A6068);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+#gate .eu-gate-eye:hover {
+  color: var(--navy, #143451);
+}
+#gate .eu-gate-err {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+  text-align: left;
+  color: #C9404F;
+}
+#gate .eu-gate-err[hidden] {
+  display: none;
 }
 #gate .eu-gate-remember {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin: 14px 0 18px;
-  font-size: 13px;
+  gap: 9px;
+  min-height: 44px;
+  margin: 6px 0 10px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--ink-soft, #5A6068);
   cursor: pointer;
 }
 #gate .eu-gate-remember input {
-  width: 17px;
-  height: 17px;
-  accent-color: var(--navy, #16283C);
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: var(--navy, #143451);
 }
 #gate #gate-go {
   width: 100%;
-  min-height: 46px;
+  min-height: 48px;
   padding: 0 16px;
   border: 0;
   border-radius: 12px;
-  background: var(--navy, #16283C);
+  background: var(--navy, #143451);
   color: #FFFFFF;
   font-family: inherit;
-  font-size: 15px;
+  font-size: 15.5px;
   font-weight: 700;
   letter-spacing: 0.04em;
   box-shadow: none;
@@ -3093,11 +3157,18 @@ time,
   opacity: 0.68;
   cursor: default;
 }
-#gate .eu-gate-err {
-  min-height: 18px;
-  margin-top: 10px;
-  font-size: 13px;
-  font-weight: 700;
-  text-align: center;
-  color: #C9404F;
+@media (max-width: 350px) {
+  #gate { padding: 14px; }
+  .eu-gate-banner { padding: 18px 18px 0; }
+  .eu-gate-title { font-size: 23px; }
+  .eu-gate-route { font-size: 12.5px; }
+  .eu-gate-sky { margin: 10px -18px 0; height: 48px; }
+  .eu-gate-body { padding: 18px 18px 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #gate,
+  #gate .eu-gate-field,
+  #gate #gate-go {
+    transition: none;
+  }
 }
