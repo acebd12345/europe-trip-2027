@@ -410,12 +410,12 @@ function renderHome() {
     const isCeDuring = isCeDay(day);
     const st = dayStatuses(day);
     const nowI = st.indexOf("now"), nextI = st.indexOf("next");
-    const isNightEn476 = (day.label === "D27" && mins >= 1170) || (day.label === "D28" && mins < 487);
+    const isNightEn476 = (day.label === "D27" && mins >= 1170) || (day.label === "D28" && mins < 503);
     const hotel = isCeDuring ? null : hotelForNight(day.date);
     let nextEv = nextI >= 0 ? day.events[nextI] : null;
     let nowEv = nowI >= 0 ? day.events[nowI] : null;
     if (isNightEn476) {
-      nowEv = { time: "19:30–08:07", title: "EuroNight EN 476 夜間臥鋪行駛中（Budapest → Praha hl.n.）" };
+      nowEv = { time: "19:30–08:23", title: "EN 10476 Metropol 豪華臥鋪行駛中（Budapest-Nyugati → Praha hl.n.）" };
       const prgArr = allTripDays().find(d => d.label === "D28");
       if (prgArr && prgArr.events && prgArr.events[0]) {
         nextEv = prgArr.events[0];
@@ -465,7 +465,7 @@ function renderHome() {
     bodyHtml = `
       <section class="eu-home-card" style="text-align:center;padding:28px 20px">
         <h2 style="font-family:var(--serif);font-size:19px;margin:0 0 8px;color:var(--ink)">歐洲 34 天旅程圓滿完成</h2>
-        <p style="margin:0;color:var(--ink-soft);font-size:13.5px;line-height:1.6">2027.01.29 — 03.04 · 倫敦、巴塞隆納、巴黎與中歐五城（含 EN476 夜車）完整紀錄已保留於各分頁。</p>
+        <p style="margin:0;color:var(--ink-soft);font-size:13.5px;line-height:1.6">2027.01.29 — 03.04 · 倫敦、巴塞隆納、巴黎與中歐四城（含 EN 10476 豪華夜車）完整紀錄已保留於各分頁。</p>
       </section>`;
   }
 
@@ -498,7 +498,7 @@ function updateOfflineNote() {
 
 /* ===== PLAN & A+B DUAL-MODE DAILY MAP (IN HELPER DRAWER #mapsheet) ===== */
 let selDay = 0;
-const CE_CITY_LIST = ["bud", "vie", "szg", "prg", "ck", "night"];
+const CE_CITY_LIST = ["bud", "vie", "szg", "prg", "night"];
 const isCeDay = d => !!(d && (d.date >= "2027-02-13" || CE_CITY_LIST.includes(d.cityClass)));
 const activeDays = () => allTripDays();
 const activeSelIdx = () => {
@@ -515,7 +515,8 @@ function hotelOrDraftForDay(day) {
   if (CE_CITY_LIST.includes(day.cityClass) && DATA.centralEurope && DATA.centralEurope.hotelsDraft) {
     const lookupClass = day.cityClass === "night" ? "bud" : day.cityClass;
     const h = DATA.centralEurope.hotelsDraft.find(x => x.cityClass === lookupClass);
-    return h ? Object.assign({}, h, { name: h.city + "｜" + h.zone, isDraft: true }) : null;
+    const booked = !!(h && h.status && /已/.test(h.status));
+    return h ? Object.assign({}, h, { name: h.name || (h.city + "｜" + h.zone), isDraft: !booked }) : null;
   }
   const h = hotelForNight(day.date) || DATA.hotels.find(x => x.cityClass === day.cityClass);
   return h ? Object.assign({}, h, { isDraft: false }) : null;
@@ -1448,18 +1449,19 @@ function ceStayDraftHTML(day) {
   if (day.cityClass === "night") {
     return `
     <div class="hotelblock flat ce-draft">
-      <div class="hb-label">今晚住宿 / 移動 · EuroNight EN 476 臥鋪夜車</div>
-      <div class="hb-name">EN 476 &quot;Metropol&quot; 兩人獨立臥鋪包廂</div>
+      <div class="hb-label">今晚住宿 / 移動 · 已購票臥鋪夜車</div>
+      <div class="hb-name">EN 10476 &quot;Metropol&quot; 豪華雙人獨立衛浴包廂</div>
       <div class="ce-draft-meta">
-        <span class="badge night">02/25–26 · 夜車 1 晚</span>
-        <span class="badge gold">理想 約 NT$6,000（雙人包廂）</span>
-        <span class="badge red">上限 約 NT$8,500（含跨國移動）</span>
+        <span class="badge night">02/25 19:30 → 02/26 08:23</span>
+        <span class="badge gold">已購票 4,930 CZK（約 NT$7,000）</span>
+        <span class="badge">車廂 364 · 床位 32, 36</span>
       </div>
-      <div class="hb-addr">布達佩斯 → 布拉格（開賣前 60–90 天於 ČD／MÁV 查詢訂票，發車站依電子票載 Nyugati 或 Keleti 為準）<br><span class="hb-en">${ICO.pin} Budapest → Praha hlavní nádraží (EuroNight EN 476)</span></div>
-      <div class="ce-draft-rules">Sleeper Double 兩人獨立包廂（是否含早餐以實際訂票方案為準）。進包廂後扣上內門鎖，貴重護照證件貼身保管。</div>
+      <div class="hb-addr">ČD 訂單號 208461 486 00｜由 Budapest-Nyugati pu 西站發車（7Seasons 搭 M3 兩站直達），直達 Praha hl.n.<br><span class="hb-en">${ICO.pin} Budapest-Nyugati pu → Praha hlavní nádraží (Sleeper Double Deluxe)</span></div>
+      <div class="ce-draft-rules">Sleeper Double Deluxe 兩人獨立包廂（含私人淋浴＋馬桶＋隔早免費早餐）。憑手機 PDF 電子車票與護照上車，進包廂扣上內門鎖。</div>
       <div class="btnrow">
-        <a class="abtn primary" target="_blank" rel="noopener" href="${mapUrl("Budapest-Nyugati Station")}">${ICO.map} <span>查看車站位置</span></a>
-        <button class="abtn" type="button" onclick="go('orders','sec-ce')"><span>查看中歐夜車預算</span></button>
+        <a class="abtn primary" target="_blank" rel="noopener" href="${mapUrl("Budapest-Nyugati Station")}">${ICO.map} <span>Nyugati 西站位置</span></a>
+        <a class="abtn" target="_blank" rel="noopener" href="https://www.cd.cz/en/nase-vlaky/nocni-vlaky/wlabmz826/-27543/"><span>360° 包廂實景 ↗</span></a>
+        <button class="abtn" type="button" onclick="go('orders','sec-ce')"><span>查看中歐夜車明細</span></button>
       </div>
     </div>`;
   }
@@ -1467,23 +1469,25 @@ function ceStayDraftHTML(day) {
   const list = ce.hotelsDraft || [];
   const h = list.find(x => x.cityClass === day.cityClass);
   if (!h) return "";
+  const isBooked = !!(h.status && /已/.test(h.status));
   const stayLabel = day.label === "D33"
     ? "布拉格退房與返程提醒"
-    : "建議住區與預算參考 · " + esc(cleanUiText(day.stay || h.city));
+    : (isBooked ? "已確認住宿 · " : "建議住區與預算參考 · ") + esc(cleanUiText(day.stay || h.city));
   return `
     <div class="hotelblock flat ce-draft">
       <div class="hb-label">${stayLabel}</div>
-      <div class="hb-name">${esc(h.city)}｜${esc(h.zone)}</div>
+      <div class="hb-name">${esc(h.name || (h.city + "｜" + h.zone))}</div>
       <div class="ce-draft-meta">
         <span class="badge ${h.cityClass}">${esc(h.nights)} · ${esc(h.dates)}</span>
-        <span class="badge gold">理想 ${esc(h.idealNight)}/晚（${esc(h.idealTotal)}）</span>
-        <span class="badge red">上限 ${esc(h.maxNight)}/晚（${esc(h.maxTotal)}）</span>
+        <span class="badge gold">${esc(h.idealTotal || h.idealNight)}</span>
+        <span class="badge">${esc(h.cancelNote || h.status || "")}</span>
       </div>
       <div class="hb-addr">${esc(h.addrZh)}<br><span class="hb-en">${ICO.pin} ${esc(h.addrEn)}</span></div>
       <div class="ce-draft-rules">${esc(h.rules)}</div>
       <div class="btnrow">
-        <a class="abtn primary" target="_blank" rel="noopener" href="${mapUrl(h.mapq)}">${ICO.map} <span>Google 地圖看住區</span></a>
-        <button class="abtn" type="button" onclick="go('orders','sec-ce')"><span>查看中歐住宿預算</span></button>
+        <button class="abtn primary" type="button" data-place="${esc(h.addrEn)}">${ICO.copy} <span>複製外文地址</span></button>
+        <a class="abtn" target="_blank" rel="noopener" href="${mapUrl(h.mapq)}">${ICO.map} <span>Google 導航</span></a>
+        <button class="abtn" type="button" onclick="go('orders','sec-ce')"><span>查看中歐訂單</span></button>
       </div>
       ${hotelMartsHTML(h, false)}
     </div>`;
@@ -1505,9 +1509,7 @@ const SKYLINE_GROUPS = [
   ["vie", "維也納", 3, "#896123"],
   ["bud", "布達佩斯", 5, "#1e5a4c"],
   ["night", "夜車", 1, "#374164"],
-  ["prg", "布拉格", 2, "#724267"],
-  ["ck", "庫倫洛夫", 1, "#9e342d"],
-  ["prg", "布拉格", 3, "#724267"],
+  ["prg", "布拉格", 6, "#724267"],
   ["tpe", "桃園", 1, "#143451"]
 ];
 
@@ -1609,7 +1611,7 @@ function renderPlan() {
             ${evMarts}
             ${ev.refPhotos && ev.refPhotos.length ? `
               <div class="ev-ref-gallery">
-                <div class="ev-ref-head"><span>實拍機位參考（共 ${ev.refPhotos.length} 張 · 點圖放大）</span></div>
+                <div class="ev-ref-head"><span>${esc(ev.refTitle || "實拍機位參考")}（共 ${ev.refPhotos.length} 張 · 點圖放大）</span>${ev.refUrl ? `<a class="ev-ref-nav" style="margin-left:auto;flex-shrink:0;border-radius:6px;padding:3px 8px" target="_blank" rel="noopener" href="${esc(ev.refUrl)}">${esc(ev.refUrlLabel || "官方頁面 ↗")}</a>` : ""}</div>
                 <div class="ev-ref-grid">
                   ${ev.refPhotos.map(rp => `
                     <div class="ev-ref-item">
@@ -1740,7 +1742,7 @@ function renderOrders() {
   if (ordersTab === "fl") {
     panelHtml = DATA.flights.map((f, i) => {
       const pnr = store.get(f.pnrKey, "");
-      const isTrain = f.no.includes("TGV");
+      const isTrain = f.no.includes("TGV") || f.no.includes("EN ");
       const isConfirmed = /已/.test(f.status || "");
       const statusText = isConfirmed ? f.status : "待預訂";
       return `
@@ -1810,27 +1812,54 @@ function renderOrders() {
         <td class="num"><b>${esc(b.idealNight)}</b><small>${esc(b.idealTotal)}</small></td>
         <td class="num"><b>${esc(b.maxNight)}</b><small>${esc(b.maxTotal)}</small></td>
       </tr>`).join("");
+    const ceHotelCards = (ce.hotelsDraft || []).map(h => `
+      <article class="eu-ord-hotel" style="margin-top:12px">
+        <div class="eu-ho-top">
+          <div class="eu-ho-main">
+            <div class="eu-ho-badges">
+              <span class="badge ${h.cityClass}">${esc(h.city)}</span>
+              <span class="eu-st-ok">${esc(h.status || "已確認")}</span>
+            </div>
+            <h2 class="eu-ho-name">${esc(h.name || h.zone)}</h2>
+            <div class="eu-ho-meta">
+              <div>${esc(h.dates)} · ${esc(h.nights)}</div>
+              <div>${esc(h.idealTotal)}（均價 ${esc(h.idealNight)}/晚）</div>
+            </div>
+          </div>
+        </div>
+        <div class="eu-ho-addr">
+          <div>${esc(h.addrZh)}</div>
+          <div class="eu-ho-en">${esc(h.addrEn)}</div>
+        </div>
+        <div class="eu-ho-tips">${esc(h.rules)}</div>
+        <div class="btnrow">
+          <button type="button" class="abtn primary" data-place="${esc(h.addrEn)}"><span>複製外文地址</span></button>
+          <a class="abtn" target="_blank" rel="noopener" href="${mapUrl(h.mapq)}"><span>Google 導航</span></a>
+        </div>
+        ${hotelMartsHTML(h, false)}
+      </article>`).join("");
     const ceSrcLinks = (ce.sources || []).map(s => `
       <a class="eu-ce-link" target="_blank" rel="noopener" href="${esc(s.url)}">${esc(s.name)} ↗</a>`).join("");
     panelHtml = `
       <article class="eu-ce-card" id="sec-ce">
         <div class="eu-ord-top">
           <span class="eu-ord-seg">2 人中歐續行 · 18 晚</span>
-          <span class="eu-st-tbd">待訂房</span>
+          <span class="eu-st-ok">18 晚已全數預訂</span>
         </div>
-        <div class="eu-ce-dates">2027/02/13 — 03/03（17 晚住宿＋1 晚臥鋪夜車）</div>
+        <div class="eu-ce-dates">2027/02/13 — 03/03（17 晚免費取消住宿＋1 晚豪華臥鋪夜車）</div>
         <table class="eu-ce-tbl">
           <thead>
-            <tr><th>城市與日期</th><th class="num">理想預算</th><th class="num">上限預算</th></tr>
+            <tr><th>城市與住宿</th><th class="num">實訂含稅價</th><th class="num">狀態與期限</th></tr>
           </thead>
           <tbody>${ceBudgetRows}</tbody>
         </table>
-        ${ce.hotelRules ? `<div class="eu-ce-rules"><b>訂房條件</b><p>${esc(ce.hotelRules)}</p></div>` : ""}
+        ${ce.hotelRules ? `<div class="eu-ce-rules"><b>已訂明細總覽</b><p>${esc(ce.hotelRules)}</p></div>` : ""}
         ${ceSrcLinks ? `<div class="eu-ce-links">${ceSrcLinks}</div>` : ""}
         <div class="btnrow">
           <button type="button" class="abtn primary" onclick="openCeBranch(0)"><span>前往 D15 中歐行程 ›</span></button>
         </div>
-      </article>`;
+      </article>
+      ${ceHotelCards}`;
   } else {
     const filteredRsv = (DATA.reservations || []).filter(r =>
       r.city !== "跨國交通" && !r.city.startsWith("巴黎返台") && !r.city.startsWith("中歐續行")
@@ -1868,14 +1897,14 @@ function renderOrders() {
   const fswHtml = renderFloatSwitch("orders", [
     { label: "機票高鐵", active: ordersTab === "fl", onclick: "setOrdersTab('fl')", icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>` },
     { label: "已訂公寓", active: ordersTab === "ho", onclick: "setOrdersTab('ho')", icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z"/></svg>` },
-    { label: "中歐預算", active: ordersTab === "ce", onclick: "setOrdersTab('ce')", icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/></svg>` },
+    { label: "中歐已訂", active: ordersTab === "ce", onclick: "setOrdersTab('ce')", icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/></svg>` },
     { label: "門票預約", active: ordersTab === "rs", onclick: "setOrdersTab('rs')", icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/></svg>` }
   ]);
 
   $("#page-orders").innerHTML = `
     <div class="eu-ord-head">
       <h1>車票與住宿</h1>
-      <span class="eu-ord-meta">6 航段 · 3 公寓 · 18 晚中歐</span>
+      <span class="eu-ord-meta">${DATA.flights.length} 航段 · 7 飯店 · 18 晚中歐</span>
     </div>
     <div class="eu-ord-panel">${panelHtml}</div>
     ${fswHtml}`;
@@ -2571,7 +2600,6 @@ function detectEuCity(lat, lng) {
   if (typeof lng === "number" && lng < 1) return "lon";
   if (lat < 43.5) return "bcn";
   if (typeof lng === "number" && lng < 6) return "par";
-  if (lat > 48.7 && lat < 49.0 && lng > 14.1 && lng < 14.5) return "ck";
   if (lat > 49.3) return "prg";
   if (typeof lng === "number" && lng < 14.2) return "szg";
   return "vie";
@@ -2583,8 +2611,7 @@ const CITY_NAME = {
   bud: `${ICO.bud} 布達佩斯`,
   vie: `${ICO.vie} 維也納`,
   szg: `${ICO.szg} 薩爾斯堡`,
-  prg: `${ICO.prg} 布拉格`,
-  ck: `${ICO.prg} 庫倫洛夫`
+  prg: `${ICO.prg} 布拉格`
 };
 const ALL_CITIES = [
   { k: "all", lbl: "全部", ico: "" },
@@ -2594,8 +2621,7 @@ const ALL_CITIES = [
   { k: "bud", lbl: "布達佩斯", ico: ICO.bud },
   { k: "vie", lbl: "維也納", ico: ICO.vie },
   { k: "szg", lbl: "薩爾斯堡", ico: ICO.szg },
-  { k: "prg", lbl: "布拉格", ico: ICO.prg },
-  { k: "ck", lbl: "庫倫洛夫", ico: ICO.prg }
+  { k: "prg", lbl: "布拉格", ico: ICO.prg }
 ];
 function cityFilterChips(selected, fnName, items) {
   return ALL_CITIES.map(c => {
@@ -2613,11 +2639,14 @@ function allSupermarkets() {
     hotelName: h.name,
     isDraft: false
   })));
-  const ceMarts = ((DATA.centralEurope && DATA.centralEurope.hotelsDraft) || []).flatMap(h => (h.supermarkets || []).map(m => Object.assign({}, m, {
-    city: h.cityClass,
-    hotelName: h.city + "｜" + h.zone + "（待訂建議區）",
-    isDraft: true
-  })));
+  const ceMarts = ((DATA.centralEurope && DATA.centralEurope.hotelsDraft) || []).flatMap(h => (h.supermarkets || []).map(m => {
+    const booked = !!(h.status && /已/.test(h.status));
+    return Object.assign({}, m, {
+      city: h.cityClass,
+      hotelName: h.name || (h.city + "｜" + h.zone + (booked ? "" : "（待訂建議區）")),
+      isDraft: !booked
+    });
+  }));
   return [...mainMarts, ...ceMarts];
 }
 function ensureMartSheet() {
@@ -2671,7 +2700,7 @@ function renderMart() {
         <div><span class="eyebrow">${ICO.sparkle} SUPERMARKET PICKER ${ICO.sparkle}</span><div class="fs-title">${ICO.cart} 住宿周邊超市任你選</div></div>
         <button class="fs-close" onclick="closePanel()" aria-label="關閉">${ICO.close}</button>
       </div>
-      <div class="fs-center">${ICO.bulb} 已整理英西法＋中歐五城住處周邊超市與營業時間，奧地利留意週日車站門市有開！</div>
+      <div class="fs-center">${ICO.bulb} 已整理英西法＋中歐四城住宿周邊超市與營業時間，奧地利留意週日車站門市有開！</div>
       <div class="fs-chip-label">篩選城市</div>
       <div class="fs-chips sub-chips" aria-label="篩選城市">${cityFilterChips(martState.city, "setMartCity", all)}</div>
       <div class="fs-list">${cards}</div>
@@ -3086,10 +3115,10 @@ document.querySelectorAll("#tabbar .tab").forEach(t => t.addEventListener("click
 /* ===== init ===== */
 let swReady = false;
 if ("caches" in window) {
-  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v48").forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v51").forEach(k => caches.delete(k))).catch(() => {});
 }
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
-  navigator.serviceWorker.register("sw.js?v=48").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=51").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
 }
 window.addEventListener("online", updateOfflineNote);
 window.addEventListener("offline", updateOfflineNote);

@@ -93,7 +93,7 @@
     appEl.style.display = "";
     tabEl.style.display = "";
     const s = document.createElement("script");
-    s.src = "app.js?v=48";
+    s.src = "app.js?v=51";
     document.body.appendChild(s);
 
     if (g) {
@@ -128,7 +128,7 @@
           <div class="eu-gate-atlas" aria-hidden="true"></div>
           <div class="eu-gate-date">2027.01.29 — 03.04</div>
           <h1 class="eu-gate-title">歐洲冬旅手札</h1>
-          <p class="eu-gate-route">倫敦 · 巴塞隆納 · 巴黎 · 中歐五城</p>
+          <p class="eu-gate-route">倫敦 · 巴塞隆納 · 巴黎 · 中歐四城</p>
           <div class="eu-gate-sky" aria-hidden="true">${buildEuropeSkyline()}</div>
         </header>
         <form id="gate-form" class="eu-gate-body" novalidate>
