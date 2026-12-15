@@ -345,6 +345,47 @@ function fmtClock(mins) {
   return String(Math.floor(mins / 60)).padStart(2, "0") + ":" + String(mins % 60).padStart(2, "0");
 }
 
+function parseChecklistMeta(text, todayDate) {
+  const raw = String(text || "");
+  const splitIdx = raw.indexOf(" — ");
+  const head = (splitIdx >= 0 ? raw.slice(0, splitIdx) : raw).trim();
+  const detail = splitIdx >= 0 ? raw.slice(splitIdx + 3).trim() : "";
+  let title = head;
+  let who = "";
+  let extra = "";
+  let due = "";
+  const pm = head.match(/（([^（）]+)）$/);
+  if (pm) {
+    const parts = pm[1].split("·").map(s => s.trim()).filter(Boolean);
+    who = parts[0] || "";
+    const rest = parts.slice(1).join(" · ");
+    const dm = rest.match(/(\d{4}-\d{2}-\d{2})/);
+    if (dm) due = dm[1];
+    else extra = rest;
+    title = head.slice(0, pm.index).trim();
+  }
+  let diffDays = Infinity;
+  let urgency = "none";
+  let dueLabel = "";
+  if (due && todayDate) {
+    diffDays = Math.round((new Date(due + "T00:00:00") - new Date(todayDate + "T00:00:00")) / 86400000);
+    if (diffDays < 0) { urgency = "overdue"; dueLabel = "已逾期"; }
+    else if (diffDays === 0) { urgency = "today"; dueLabel = "今天"; }
+    else if (diffDays <= 7) { urgency = "soon"; dueLabel = `${diffDays} 天內`; }
+    else { urgency = "later"; dueLabel = due.slice(5).replace("-", "/"); }
+  }
+  return { title, detail, who, extra, due, diffDays, urgency, dueLabel };
+}
+
+function warnKind(txt) {
+  const s = String(txt || "");
+  const isHard = /停業|關閉|必訂|開搶|預約|門票|排隊|防偷|扒手|詐騙|嚴禁|提前|護照|海關|安檢|退稅|轉機|搭車|船班|夜車|寄放|截止|最後入場|休館|公休|務必|現金|逾時|不可/.test(s);
+  const isPhoto = /拍照|機位|光線|順光|逆光|日落|日出|藍調|打卡|構圖|夜景|婚紗|小紅書|側拍|倒影/.test(s);
+  if (isPhoto && !isHard) return "photo";
+  if (isHard || /注意/.test(s)) return "alert";
+  return "tip";
+}
+
 window.toggleHomeChk = function(id) {
   const it = DATA.checklist.flatMap(g => g.items).find(x => x.id === id);
   const cur = store.get("eu_chk_" + id, it ? !!it.defaultDone : false);
@@ -371,7 +412,17 @@ function renderHome() {
     const done = all.filter(isChkDone).length;
     const rem = Math.max(0, all.length - done);
     const pct = all.length ? Math.round((done / all.length) * 100) : 0;
-    const undone = all.filter(it => !isChkDone(it)).slice(0, 3);
+    const rankUrgency = u => u === "overdue" ? 0 : u === "today" ? 1 : u === "soon" ? 2 : u === "later" ? 3 : 4;
+    const undone = all
+      .filter(it => !isChkDone(it))
+      .map((it, idx) => ({ it, idx, m: parseChecklistMeta(it.text, date) }))
+      .sort((a, b) => {
+        const ra = rankUrgency(a.m.urgency), rb = rankUrgency(b.m.urgency);
+        if (ra !== rb) return ra - rb;
+        if (a.m.due && b.m.due && a.m.due !== b.m.due) return a.m.due.localeCompare(b.m.due);
+        return a.idx - b.idx;
+      })
+      .slice(0, 3);
 
     bodyHtml = `
       <div class="eu-ticket" role="region" aria-label="去程航班登機證">
@@ -415,14 +466,13 @@ function renderHome() {
         </div>
         <div class="eu-prog"><div style="width:${pct}%"></div></div>
         ${undone.length
-          ? `<div class="eu-task-list">${undone.map(it => {
-              const title = it.text.split("—")[0].trim();
-              const sub = it.text.includes("—") ? it.text.split("—").slice(1).join("—").trim() : "";
+          ? `<div class="eu-task-list">${undone.map(({ it, m }) => {
+              const dueTxt = m.dueLabel ? (m.urgency === "overdue" ? `${m.dueLabel} · ${m.due.slice(5).replace("-", "/")}` : m.dueLabel) : m.extra;
               return `<button type="button" class="eu-task-row" onclick="toggleHomeChk('${esc(it.id)}')" aria-pressed="false">
                 <span class="eu-box" aria-hidden="true"></span>
                 <span class="eu-task-txt">
-                  <strong>${esc(title)}</strong>
-                  ${sub ? `<small>${esc(sub)}</small>` : ""}
+                  <strong>${esc(m.title)}</strong>
+                  ${(m.who || dueTxt) ? `<small class="eu-task-meta">${m.who ? `<span>${esc(m.who)}</span>` : ""}${dueTxt ? `<span class="eu-due-tag ${m.urgency}">${esc(dueTxt)}</span>` : ""}</small>` : ""}
                 </span>
               </button>`;
             }).join("")}</div>`
@@ -1650,7 +1700,7 @@ function renderPlan() {
             <h3 class="eu-ev-title">${esc(ev.title)}</h3>
             ${ev.mapq ? `<a class="eu-nav-btn" target="_blank" rel="noopener" href="${mapUrl(ev.mapq)}" aria-label="導航至${esc(ev.title)}">導航 ↗</a>` : ""}
           </div>
-          ${ev.warn ? `<div class="eu-ev-warn">${esc(ev.warn)}</div>` : ""}
+          ${ev.warn ? `<div class="eu-ev-warn ${warnKind(ev.warn)}">${esc(ev.warn)}</div>` : ""}
           <details class="event-detail eu-ev-detail" ${openDetail}>
             <summary><span class="ed-when-closed">展開筆記${hints.length ? " · " + esc(hints.join(" · ")) : ""}</span><span class="ed-when-open">收合筆記</span><span class="ed-caret">▾</span></summary>
             <div class="ev-desc">${esc(ev.desc)}</div>
@@ -1658,7 +1708,7 @@ function renderPlan() {
             ${evMarts}
             ${ev.refPhotos && ev.refPhotos.length ? `
               <div class="ev-ref-gallery">
-                <div class="ev-ref-head"><span>${esc(ev.refTitle || "實拍機位參考")}（共 ${ev.refPhotos.length} 張 · 點圖放大）</span>${ev.refUrl ? `<a class="ev-ref-nav" style="margin-left:auto;flex-shrink:0;border-radius:6px;padding:3px 8px" target="_blank" rel="noopener" href="${esc(ev.refUrl)}">${esc(ev.refUrlLabel || "官方頁面 ↗")}</a>` : ""}</div>
+                <div class="ev-ref-head"><span>${esc(ev.refTitle || "實拍機位參考")}（共 ${ev.refPhotos.length} 張 · 點圖放大）</span>${ev.refUrl ? `<a class="ev-ref-nav" style="margin-left:auto;flex-shrink:0" target="_blank" rel="noopener" href="${esc(ev.refUrl)}">${esc(ev.refUrlLabel || "官方頁面 ↗")}</a>` : ""}</div>
                 <div class="ev-ref-grid">
                   ${ev.refPhotos.map(rp => `
                     <div class="ev-ref-item">
@@ -1853,12 +1903,17 @@ function renderOrders() {
         ${hotelMartsHTML(h, false)}
       </article>`).join("");
   } else if (ordersTab === "ce") {
-    const ceBudgetRows = (ce.budget || []).map(b => `
-      <tr class="${b.isTotal ? "total" : ""}">
-        <td><b>${esc(b.city)}</b><small>${b.nights} 晚</small></td>
-        <td class="num"><b>${esc(b.idealNight)}</b><small>${esc(b.idealTotal)}</small></td>
-        <td class="num"><b>${esc(b.maxNight)}</b><small>${esc(b.maxTotal)}</small></td>
-      </tr>`).join("");
+    const ceStayRows = (ce.budget || []).map(b => `
+      <div class="eu-ce-stay-row ${b.isTotal ? "total" : ""}">
+        <div class="eu-ce-stay-top">
+          <div class="eu-ce-stay-city"><b>${esc(b.city)}</b><span class="eu-ce-nights">${b.nights} 晚</span></div>
+          <strong class="eu-ce-stay-price">${esc(b.idealNight)}</strong>
+        </div>
+        <div class="eu-ce-stay-sub">
+          <span>${esc(b.idealTotal)}</span>
+          <span>${esc(b.maxNight)}${b.maxTotal ? " · " + esc(b.maxTotal) : ""}</span>
+        </div>
+      </div>`).join("");
     const ceHotelCards = (ce.hotelsDraft || []).map(h => `
       <article class="eu-ord-hotel" style="margin-top:12px">
         <div class="eu-ho-top">
@@ -1894,12 +1949,7 @@ function renderOrders() {
           <span class="eu-st-ok">18 晚已全數預訂</span>
         </div>
         <div class="eu-ce-dates">2027/02/13 — 03/03（17 晚免費取消住宿＋1 晚豪華臥鋪夜車）</div>
-        <table class="eu-ce-tbl">
-          <thead>
-            <tr><th>城市與住宿</th><th class="num">實訂含稅價</th><th class="num">狀態與期限</th></tr>
-          </thead>
-          <tbody>${ceBudgetRows}</tbody>
-        </table>
+        <div class="eu-ce-stays">${ceStayRows}</div>
         ${ce.hotelRules ? `<div class="eu-ce-rules"><b>已訂明細總覽</b><p>${esc(ce.hotelRules)}</p></div>` : ""}
         ${ceSrcLinks ? `<div class="eu-ce-links">${ceSrcLinks}</div>` : ""}
         <div class="btnrow">
@@ -1993,8 +2043,78 @@ function renderList() {
   const mode = (listMode === 0 || listMode === 1 || listMode === 2) ? listMode : 0;
   let body = "";
 
-  if (mode === 0 || mode === 1) {
-    const groups = buildListGroups(mode);
+  const { date: todayDate } = tripNow();
+  if (mode === 0) {
+    const groups = buildListGroups(0);
+    const all = groups.flatMap(g => g.items);
+    const done = all.filter(isChkDone).length;
+    const rem = Math.max(0, all.length - done);
+    const pct = all.length ? Math.round((done / all.length) * 100) : 0;
+
+    const priorityItems = all
+      .filter(it => !isChkDone(it))
+      .map(it => ({ it, m: parseChecklistMeta(it.text, todayDate) }))
+      .filter(({ m }) => m.urgency === "overdue" || m.urgency === "today" || m.urgency === "soon")
+      .sort((a, b) => a.m.due.localeCompare(b.m.due));
+    const priorityIds = new Set(priorityItems.map(({ it }) => it.id));
+
+    const otherCardsHtml = groups.map(g => {
+      const pending = g.items.filter(it => !isChkDone(it) && !priorityIds.has(it.id));
+      if (!pending.length) return "";
+      const gDone = g.items.filter(isChkDone).length;
+      return `
+        <details class="eu-list-card eu-list-acc" open>
+          <summary class="eu-list-head">
+            <h2>${esc(g.title)}</h2>
+            <span class="eu-list-cnt">${gDone} / ${g.items.length} <span class="eu-caret">▾</span></span>
+          </summary>
+          <div class="eu-list-rows">
+            ${pending.map(it => chkRow("eu_chk_" + it.id, it.text, !!it.defaultDone, todayDate)).join("")}
+          </div>
+        </details>`;
+    }).join("");
+
+    const doneItems = all.filter(isChkDone);
+    const doneHtml = doneItems.length && !listHideDone ? `
+      <details class="eu-list-card eu-list-done">
+        <summary class="eu-list-head">
+          <h2>已完成 ${doneItems.length} 項</h2>
+          <span class="eu-caret">▾</span>
+        </summary>
+        <div class="eu-list-rows">
+          ${doneItems.map(it => chkRow("eu_chk_" + it.id, it.text, !!it.defaultDone, todayDate)).join("")}
+        </div>
+      </details>` : "";
+
+    body = `
+      <div class="eu-list-summary">
+        <div class="eu-list-stat">
+          <span>行前必辦進度${rem ? `（尚餘 ${rem} 項）` : "（已全數完成）"}</span>
+          <b>${done} / ${all.length}</b>
+        </div>
+        <div class="eu-prog"><div style="width:${pct}%"></div></div>
+        <div class="eu-list-toolbar">
+          <button type="button" class="eu-filter-pill ${listHideDone ? "on" : ""}" onclick="toggleHideDone()" aria-pressed="${listHideDone}">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.8 21.8 0 0 1 5.06-5.94"/><path d="M1 1l22 22"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-3.16 4.19"/></svg>
+            <span>${listHideDone ? "隱藏已完成中" : "隱藏已完成"}</span>
+          </button>
+        </div>
+      </div>
+      ${priorityItems.length ? `
+        <section class="eu-list-card eu-list-priority" aria-label="優先處理">
+          <div class="eu-list-head">
+            <h2>優先處理</h2>
+            <span>${priorityItems.length} 項近期／逾期</span>
+          </div>
+          <div class="eu-list-rows">
+            ${priorityItems.map(({ it }) => chkRow("eu_chk_" + it.id, it.text, !!it.defaultDone, todayDate)).join("")}
+          </div>
+        </section>` : ""}
+      ${otherCardsHtml ? `<div class="eu-list-sec-label">其他待辦</div>${otherCardsHtml}` : ""}
+      ${(!priorityItems.length && !otherCardsHtml && (listHideDone || !doneItems.length)) ? `<div class="eu-list-empty">此分類項目已全部完成</div>` : ""}
+      ${doneHtml}`;
+  } else if (mode === 1) {
+    const groups = buildListGroups(1);
     const all = groups.flatMap(g => g.items);
     const done = all.filter(isChkDone).length;
     const rem = Math.max(0, all.length - done);
@@ -2010,7 +2130,7 @@ function renderList() {
             <span>${gDone} / ${g.items.length}</span>
           </div>
           <div class="eu-list-rows">
-            ${visible.map(it => chkRow("eu_chk_" + it.id, it.text, !!it.defaultDone)).join("")}
+            ${visible.map(it => chkRow("eu_chk_" + it.id, it.text, !!it.defaultDone, todayDate)).join("")}
           </div>
         </section>`;
     }).join("");
@@ -2018,7 +2138,7 @@ function renderList() {
     body = `
       <div class="eu-list-summary">
         <div class="eu-list-stat">
-          <span>${mode === 0 ? "行前必辦進度" : "打包準備進度"}${rem ? `（尚餘 ${rem} 項）` : "（已全數完成）"}</span>
+          <span>打包準備進度${rem ? `（尚餘 ${rem} 項）` : "（已全數完成）"}</span>
           <b>${done} / ${all.length}</b>
         </div>
         <div class="eu-prog"><div style="width:${pct}%"></div></div>
@@ -2031,7 +2151,7 @@ function renderList() {
       </div>
       ${cardsHtml || `<div class="eu-list-empty">此分類項目已全部完成</div>`}`;
   } else {
-    const { date } = tripNow();
+    const date = todayDate;
     const key = "eu_daily_" + date;
     const items = DATA.dailyCheck || [];
     const done = items.filter(it => store.get(key + "_" + it.id, false)).length;
@@ -2077,18 +2197,22 @@ function renderList() {
     ${fswHtml}`;
 }
 
-function chkRow(key, text, defaultVal) {
+function chkRow(key, text, defaultVal, todayDate) {
   const v = store.get(key, !!defaultVal);
-  const raw = String(text || "");
-  const parts = raw.split(" — ");
-  const title = parts[0].trim();
-  const detail = parts.length > 1 ? parts.slice(1).join(" — ").trim() : "";
+  const m = parseChecklistMeta(text, todayDate || tripNow().date);
+  const badgeTxt = !v && m.dueLabel
+    ? (m.urgency === "overdue" ? `${m.dueLabel} ${m.due.slice(5).replace("-", "/")}` : m.dueLabel)
+    : "";
+  const subParts = [m.who, !m.dueLabel ? m.extra : "", m.detail].filter(Boolean);
   return `
     <button type="button" class="eu-chk ${v ? "done" : ""}" role="checkbox" data-check-key="${key}" data-def="${defaultVal ? 1 : 0}" aria-checked="${v}" onclick="toggleChk(event, '${key}', ${!!defaultVal})">
       <span class="eu-chk-box" aria-hidden="true">${v ? `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>` : ""}</span>
       <span class="eu-chk-body">
-        <strong>${esc(title)}</strong>
-        ${detail ? `<small>${esc(detail)}</small>` : ""}
+        <span class="eu-chk-top">
+          <strong>${esc(m.title)}</strong>
+          ${badgeTxt ? `<span class="eu-due-tag ${m.urgency}">${esc(badgeTxt)}</span>` : ""}
+        </span>
+        ${subParts.length ? `<small>${esc(subParts.join(" · "))}</small>` : ""}
       </span>
     </button>`;
 }
