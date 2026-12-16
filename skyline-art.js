@@ -15,7 +15,7 @@ function panorama(key, n) {
   const fort = P('M-91 0L-42 -21L21 -30L95 0ZM-57 -16V-37H-33V-49H-11V-60H12V-45H39V-36H60V-18ZM-55 -30H60M-33 -41H12M-12 -54H12') + vents(16, -50, -27, 6.8, 6) + vents(6, -28, -39, 6, 5) + G(38, -17, .65, bt);
   const cathedral = P('M-48 0V-30L-26 -60H25L48 -30V0ZM-48 -30H48M-27 -60L-5 -30M-14 -60L8 -30M0 -60L22 -30M14 -60L36 -30') + thin(arches(10, -45, 0, 9, 20)) + G(-24, 0, 1.27, spire) + G(32, 0, .85, spire);
   const town = P('M-38 0V-34L0 -56L38 -34V0Z') + G(-26, 0, 1.16, spire) + G(26, 0, 1.16, spire) + C(0, -30, 9) + thin(arches(3, -15, 0, 10, 11)) + [-38, -15, 15, 38].map(x => G(x, -34, .42, spire)).join('');
-  const loco = P('M-43 -10L-26 -35Q-22 -40 -14 -40H43V-8H-43ZM-32 -20L-22 -34H-12V-20ZM-43 -14H43M-36 -3H47M-10 -40L3 -50L17 -40') + steps(5, -4, -34, 9, 'M0 0h5v12h-5Z') + C(-18, -6, 4) + C(28, -6, 4) + P('M22 -85A14 14 0 1 0 38 -66Q16 -66 22 -85Z');
+  const loco = P('M-43 -10L-26 -35Q-22 -40 -14 -40H43V-8H-43ZM-32 -20L-22 -34H-12V-20ZM-43 -14H43M-36 -3H47M-10 -40L3 -50L17 -40') + steps(5, -4, -34, 9, 'M0 0h5v12h-5Z') + C(-18, -6, 4) + C(28, -6, 4);
   const terminal = P('M-10 0L-7 -21H7L10 0M0 -72V-94') + seq(8, i => G(0, -21 - i * 7, 1, P('M-7 0L-10 -7H10L7 0Z') + vents(4, -5, -6, 3, 5)));
   // Layered façades, roof shadows, and the relief along each riverbank.
   const pair = (x, a) => G(x, 0, 1, a) + G(-x, 0, 1, a);
@@ -49,7 +49,7 @@ function panorama(key, n) {
   function churchTower() { return spire + P('M-8 -38Q-19 -51 0 -61Q19 -51 8 -38Z') + C(0, -27, 6); }
   const plane = ink(P('M-26 2L-8 -2L-21 -17L-15 -18L2 -5L19 -8Q30 -8 24 -3L6 2L-4 21L-10 22L-7 4L-24 7L-31 -1L-29 -2Z'));
   const taiwan = G(-12, 0, 1, terminal) + G(23, -66, .78, plane);
-  const train = loco + thin(P('M-40 -16H42M-34 0H42M-11 -45H22M-45 -56L-29 -56M-23 -56H14')) + ink(C(-21, -76, 1.6) + C(-4, -59, 1.5) + C(43, -83, 1) + C(-37, -64, 1)) + shade(-9, -32, 47, 10, .3);
+  const train = loco + thin(P('M-40 -16H42M-34 0H42M-11 -45H22M-45 -56L-29 -56M-23 -56H14')) + shade(-9, -32, 47, 10, .3);
   const scenes = {
     lon: [[.125, parliament], [.39, eye], [.548, cupola, .72], [.79, suspension], [.24, bus, .83]],
     bcn: [[.14, gaudi], [.395, casa, .93], [.625, triomphe, 1.16], [.85, peaks, .52], [.85, G(-16, 0, .52, spire) + G(9, 0, .58, cupola)]],
@@ -70,34 +70,51 @@ function panorama(key, n) {
     return G(i * 25, 99 - h, 1, P('M0 0H25V' + h + 'H0ZM3 0V-11H6V0') + roof + shade(18, 0, 7, h) + blocks(h > 22 ? 3 : 2, 4, 3, 7, 5.5, 8) + thin(P('M0 2H25M0 10H25')));
   });
   const trees = seq(n * 2, i => G(4 + i * 50 + (seed + i * 7) % 14, 99, .52 + (i % 3) * .1, ink(P('M-2 0V-7Q-13 -8 -7 -16Q-8 -20 -5 -22Q0 -34 5 -22Q10 -20 7 -15Q13 -5 2 -7V0Z'), .65)));
-  const sx = key === 'lon' ? 105 : key === 'par' ? 93 : W * (n === 1 ? .69 : n === 2 ? .53 : .309);
-  const sun = key === 'night' ? '' : '<g class="sun" fill="#e9aa53" stroke="none">' + C(sx, 42, n === 1 ? 21 : 30) + '</g>';
-  const clouds = '<g class="sky-clouds">' + alpha(.33, thin(seq(n, i => G(i * 100 + 18, 25 + (seed + i * 23) % 32, .87, P('M-12 0H13Q15 -5 19 -3Q24 -11 32 -4Q40 -5 41 0H66M1 5H44M52 5H58'))))) + '</g>';
-  const birds = seq(Math.floor(n / 2), i => G(i * 202 + 78, 11 + (seed + i) % 10, .91, P('M-7 0Q-3 -1 0 4Q3 -1 7 0M11 -5Q14 -6 16 -3Q18 -6 21 -5')));
-  const daySky = '<g class="sky-day">' + sun + birds + '</g>';
-  const moonY = 26;
-  const moon = key === 'night' ? '' : G(sx, moonY, 1, '<circle cx="1" cy="0" r="18" fill="#E8C984" opacity="0.11"/><path d="M0 -10.5A10.5 10.5 0 1 0 10 5Q-1.8 3.2 0 -10.5Z" fill="#F2D89B"/>');
-  const starCount = n * 6;
-  const stars = seq(starCount, i => {
-    const x = 8 + Math.round(((i * (W - 16)) / Math.max(1, starCount - 1) + ((seed * 17 + i * 29) % 13) - 6) * 10) / 10;
-    const clampedX = Math.max(6, Math.min(W - 6, x));
-    const y = 6 + ((seed + i * 19 + (i % 3) * 11) % 36);
-    if (key !== 'night' && Math.hypot(clampedX - sx, y - moonY) < 18) return '';
-    if (i % 5 === 0) {
-      return '<path transform="translate(' + clampedX + ' ' + y + ')" d="M0 -2.8Q0 0 2.8 0Q0 0 0 2.8Q0 0 -2.8 0Q0 0 0 -2.8Z" fill="#F4DFB0" opacity="0.78"/>';
-    }
-    const r = (0.65 + ((seed + i) % 3) * 0.28).toFixed(2);
-    const op = (0.38 + ((i * 7 + seed) % 5) * 0.11).toFixed(2);
-    const col = i % 2 === 0 ? '#F4DFB0' : '#D8E7F6';
-    return '<circle cx="' + clampedX + '" cy="' + y + '" r="' + r + '" fill="' + col + '" opacity="' + op + '"/>';
+  const windows = (x, y, k, gap, w = 1.8, h = 3) => seq(k, i => '<rect x="' + (x + gap * i) + '" y="' + y + '" width="' + w + '" height="' + h + '" rx=".5"/>');
+  const tinyLights = seq(n * 4, i => {
+    const h = 14 + (i * 19 + seed) % 17;
+    return windows(i * 25 + 3 + 5.5 * ((i + seed) % 3), 99 - h + 3.5, 1 + i % 2, 5.5, 1.9, 3.2);
   });
-  const nightLights = '<g class="sky-night" stroke="none">' + seq(n * 4, i => {
-    const wx = i * 25 + 4 + ((seed + i * 7) % 10);
-    const wy = 83 + ((seed + i * 11) % 10);
-    return (i + seed) % 2 === 0 ? '<rect x="' + wx + '" y="' + wy + '" width="1.8" height="2.8" rx="0.4" fill="#F4C97A" opacity="0.48"/>' : '';
-  }) + '</g>';
-  const nightSky = (moon ? '<g class="sky-night sky-moon" stroke="none">' + moon + '</g>' : '') + '<g class="sky-night sky-stars" stroke="none">' + stars + '</g>';
-  const reflection = thin(seq(10 * n, i => P('M' + i * 10 + ' ' + (103 + i % 3 * 3) + 'h' + (4 + (i * 7) % 13))));
-  return '<svg viewBox="0 0 ' + W + ' 112" preserveAspectRatio="none" fill="var(--paper)" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' + daySky + nightSky + clouds + ink(far, .095) + alpha(.42, terrace) + nightLights + (scenes[key] || []).map(([x, a, s]) => G(W * x, 99, s || 1, a)).join('') + trees + P('M0 99H' + W) + alpha(.66, reflection) + '</svg>';
+  const wheel = seq(24, i => '<g transform="rotate(' + i * 15 + ' 156 60)">' + C(156, 24, 1.33) + '</g>');
+  // Dedicated landmark illumination across ALL 10 destinations (lights follow --sky-lights outside strip)
+  const lamps = key === 'lon' ?
+    '<g fill="#fed689"><circle cx="50" cy="54" r="8" opacity=".28"/><circle cx="50" cy="54" r="6.7" opacity=".13"/>' +
+    '<path d="M46 51L50 54L54 49" stroke="#ffdc97" stroke-width="1.55" fill="none"/>' + C(50, 54, 1.2) + wheel +
+    [283, 349].map(x => windows(x - 5, 66, 3, 4, 2.1, 5.2) + windows(x - 5, 84, 2, 9, 1.4, 2)).join('') +
+    windows(209.5, 77, 6, 3.5, 1.6, 5.5) + windows(86, 86, 5, 4.4, 3.1, 2.3) + windows(0, 81, 5, 7.2, 2.5, 3.4) + '</g>' :
+    key === 'bcn' ?
+      '<g fill="#fed689">' + C(70, 73, 4.5) + windows(67, 46, 2, 4.5, 1.6, 4.2) + windows(177, 58, 4, 13.5, 2.8, 3.6) + windows(179, 69, 4, 13.5, 2.6, 3.6) + windows(297, 74, 4, 8, 2.2, 4) + '</g>' :
+    key === 'par' ?
+      '<g fill="#fed689">' + windows(46, 77, 11, 3.6, 1.6, 1.6) + windows(54, 56, 7, 3.6, 1.6, 1.6) + C(65, 10, 1.45) +
+      windows(262, 85, 4, 19, 2.4, 4) + '<path d="M279 99L305 64L331 99Z" opacity=".24"/>' + C(443, 71, 6.2) + windows(425, 44, 3, 5, 2, 7.5) + windows(448, 44, 3, 5, 2, 7.5) + '</g>' :
+    key === 'vie' ?
+      (n === 1
+        ? '<g fill="#fed689">' + windows(34, 72, 4, 6.5, 2, 7.5) + C(27, 40, 2) + '</g>'
+        : '<g fill="#fed689">' + windows(44, 82, 4, 5.2, 1.8, 5) + windows(119, 73, 5, 5.2, 1.8, 6.5) + C(114, 36, 2) + windows(185, 81, 8, 12, 2.4, 4.2) + '</g>') :
+    key === 'szg' ?
+      '<g fill="#fed689">' + windows(104, 73, 14, 6.8, 1.9, 4) + windows(125, 60, 5, 6.2, 1.8, 3.6) + '</g>' :
+    key === 'bud' ?
+      '<g fill="#fed689">' + windows(345, 64, 6, 3.6, 1.8, 5.2) + windows(325, 89, 5, 6.8, 2.3, 5) + windows(278, 86, 6, 8, 2, 4) +
+      seq(11, i => C(80 + i * 5, 92 - Math.abs(i - 5) * .9, 1.15)) + '</g>' :
+    key === 'night' ?
+      '<g fill="#fed689">' + windows(47, 66, 5, 9, 3.5, 9) + '<path d="M7 72L-14 66L-14 82Z" opacity=".28"/></g>' :
+    key === 'prg' ?
+      (n === 2
+        ? '<g fill="#fed689">' + C(50, 69, 3.2) + windows(41, 90, 4, 5, 1.8, 3.8) + C(146, 61, 2.2) + '</g>'
+        : '<g fill="#fed689">' + C(120, 69, 3.2) + windows(107, 90, 5, 6, 1.9, 4) + C(392, 61, 2.4) + seq(6, i => C(312 + i * 20, 77, 1.35)) + '</g>') :
+    key === 'ck' ?
+      '<g fill="#fed689">' + C(32, 57, 2.4) + windows(26, 75, 3, 4.5, 1.7, 3.5) + '</g>' :
+    key === 'tpe' ?
+      '<g fill="#fed689">' + C(38, 13, 1.5) + seq(6, i => windows(33.5, 29 + i * 7, 3, 4.2, 1.6, 3.2)) + '<circle cx="69" cy="31" r="1.4" fill="#ff9e8a"/></g>' : '';
+  const water = thin(seq(10 * n, i => P('M' + i * 10 + ' ' + (103 + i % 3 * 3) + 'h' + (4 + (i * 7) % 13))));
+  const glints = thin(seq(n * 2, i => P('M' + (12 + i * 50 + (seed + i * 11) % 13) + ' 102h9m-6 3h5m-8 3h4')));
+  return '<svg viewBox="0 0 ' + W + ' 112" preserveAspectRatio="none" fill="var(--paper)" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' +
+    ink(far, .095) + alpha(.42, terrace) +
+    '<g class="lamps" stroke="none" fill="#f7c580">' + alpha(.71, tinyLights) + '</g>' +
+    (scenes[key] || []).map(([x, a, s]) => G(W * x, 99, s || 1, a)).join('') + trees + P('M0 99H' + W) +
+    '<g class="lamps" fill="#ffcf87" stroke="none">' + lamps + '</g>' +
+    '<g class="water">' + water + '</g>' +
+    '<g class="water-dusk" stroke="#f7b277">' + alpha(.46, glints) + '</g>' +
+    '<g class="lamps" stroke="#ffd891">' + alpha(.76, glints) + '</g></svg>';
 }
 window.skylinePanorama = panorama;

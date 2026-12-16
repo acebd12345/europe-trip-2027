@@ -4,6 +4,20 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&am
 
 /* ===== 深淺色主題管理（預設跟隨系統 + 手動切換）===== */
 const THEME_KEY = "eu_theme";
+const SKY_USED_KEY = "eu_sky_used";
+const SKY_PREVIEW_VARS = [
+  "--paper", "--card", "--ink", "--ink-soft", "--line",
+  "--sky-top", "--sky-mid", "--sky-glow", "--sky-dusk", "--sky-halo",
+  "--sky-stars-hi", "--sky-stars-lo", "--sky-clouds", "--sky-birds",
+  "--sky-lights", "--sky-water", "--sky-dusk-water", "--eu-sky-on",
+  "--sky-lon", "--sky-bcn", "--sky-par", "--sky-vie", "--sky-szg",
+  "--sky-bud", "--sky-night", "--sky-prg", "--sky-tpe"
+];
+let skyCtrl = null;
+function clearSkyPreviewStyles() {
+  const s = document.documentElement.style;
+  for (let i = 0; i < SKY_PREVIEW_VARS.length; i++) s.removeProperty(SKY_PREVIEW_VARS[i]);
+}
 const themeMql = typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
 const sysDark = () => !!(themeMql && themeMql.matches);
 function getThemePref() {
@@ -25,16 +39,16 @@ function syncThemeBtn() {
     : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.2 14.5A8.2 8.2 0 0 1 9.5 3.8a8.5 8.5 0 1 0 10.7 10.7Z"/></svg>';
 }
 function applyTheme(pref = getThemePref()) {
+  clearSkyPreviewStyles();
   const eff = pref === "dark" ? "dark" : pref === "light" ? "light" : (sysDark() ? "dark" : "light");
   document.documentElement.dataset.theme = eff;
   document.documentElement.dataset.themePref = pref;
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", eff === "dark" ? "#0B1520" : "#F7F4EE");
   syncThemeBtn();
+  if (skyCtrl && typeof skyCtrl.syncFromState === "function") skyCtrl.syncFromState();
 }
-window.toggleTheme = function () {
-  const cur = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
-  const next = cur === "dark" ? "light" : "dark";
+function commitTheme(next, opts = {}) {
   const sys = sysDark() ? "dark" : "light";
   const pref = next === sys ? "auto" : next;
   try {
@@ -42,11 +56,15 @@ window.toggleTheme = function () {
     else localStorage.setItem(THEME_KEY, pref);
   } catch (e) {}
   applyTheme(pref);
-  if (typeof toast === "function") {
+  if (!opts.silent && typeof toast === "function") {
     toast(next === "dark"
       ? (pref === "auto" ? "已切換深色模式（跟隨系統）" : "已切換深色模式")
       : (pref === "auto" ? "已切換淺色模式（跟隨系統）" : "已切換淺色模式"));
   }
+}
+window.toggleTheme = function () {
+  const cur = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+  commitTheme(cur === "dark" ? "light" : "dark", { silent: false });
 };
 if (themeMql) {
   const onSysThemeChange = () => { if (getThemePref() === "auto") applyTheme("auto"); };
@@ -1631,7 +1649,386 @@ window.jumpSkylineCity = function (selEl) {
 };
 window.addEventListener("resize", pinSkylineNames, { passive: true });
 
+/* ===== Route A: 互動式日夜天際線控制器（點擊切換＋按住拖曳黃昏／暮色）===== */
+const SKY_STAR_COORDS = [
+  [12, 30, 2.2], [32, 54, 1.0], [46, 16, .85], [76, 52, 1.2], [92, 26, .8],
+  [142, 22, .7], [156, 52, 1.15], [178, 42, 2.3], [192, 74, .85], [216, 52, 1.2],
+  [234, 34, .85], [248, 66, .9], [264, 44, 1.35], [284, 22, .9], [298, 60, 2.45],
+  [318, 39, .75], [336, 52, 1.25], [362, 16, .85], [374, 65, .75], [388, 32, 2.15],
+  [412, 46, 1.2], [442, 24, .85], [450, 56, 2.05], [272, 86, 1.1], [102, 84, .85]
+];
+const SKY_STARS_SVG = (() => {
+  const hi = [], lo = [];
+  SKY_STAR_COORDS.forEach(([x, y, r], i) => {
+    const s = r >= 2
+      ? `<g transform="translate(${x} ${y}) scale(${r / 2})" fill="#ffe0a7"><path class="star" style="--delay:${(-i * .41).toFixed(2)}s" d="M0-3Q0 0 2.7 0Q0 0 0 3Q0 0-2.7 0Q0 0 0-3Z"/></g>`
+      : `<circle cx="${x}" cy="${y}" r="${r}" fill="${i % 2 ? "#d1dded" : "#f5d99c"}" opacity="${(.45 + (i % 4) * .13).toFixed(2)}"/>`;
+    (r >= 1.2 ? hi : lo).push(s);
+  });
+  return `<g class="stars-hi">${hi.join("")}</g><g class="stars-lo">${lo.join("")}</g>`;
+})();
+const SKY_KNOTS = [0, .36, .64, 1];
+const SKY_SPLINE = {
+  paper: ["#F7F4EE", "#FAE8CF", "#25354E", "#0B1520"],
+  card:  ["#FFFFFF", "#FFF5E7", "#2F415C", "#122030"],
+  ink:   ["#16283C", "#262328", "#EEF1F4", "#EEF1F4"],
+  "ink-soft": ["#546270", "#6C5A52", "#B9C6D6", "#A6B5C6"],
+  line:  ["#E3DFD6", "#E2CDB7", "#40536D", "#22364B"],
+  "sky-top":  ["#E9F1EF", "#F5BE92", "#394673", "#0C1827"],
+  "sky-mid":  ["#F4EFE4", "#FAD7A8", "#4D4E7B", "#102033"],
+  "sky-glow": ["#FFF4DB", "#FFD68C", "#9C5F67", "#172B40"],
+  "sky-dusk": ["#F7F4EE", "#F6BA86", "#724D6B", "#172B40"],
+  "sky-halo": ["#C68128", "#CF7B24", "#E5BA68", "#E7C478"],
+  "sky-lon":   ["#9E342D", "#B64431", "#EB8D83", "#E87C75"],
+  "sky-bcn":   ["#AE5026", "#BE5428", "#EB9C6C", "#EB9866"],
+  "sky-par":   ["#1F4466", "#284D72", "#82B9EC", "#7CB2E4"],
+  "sky-vie":   ["#896123", "#986619", "#E5BF76", "#E5BD72"],
+  "sky-szg":   ["#25577D", "#2F618A", "#7ABAE9", "#77B9E8"],
+  "sky-bud":   ["#1E5A4C", "#246657", "#63C5AD", "#5EC2A9"],
+  "sky-night": ["#374164", "#464A72", "#A8B8E8", "#A4B5E6"],
+  "sky-prg":   ["#724267", "#864A72", "#DC94CA", "#D88EC5"],
+  "sky-tpe":   ["#143451", "#1F4468", "#9EC5E8", "#9EC5E8"]
+};
+function skyClamp(v) { return Math.max(0, Math.min(1, v)); }
+function skyRamp(a, b, x) { const t = skyClamp((x - a) / (b - a)); return t * t * (3 - 2 * t); }
+function skyMix(a, b, t) {
+  const c = [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t));
+  return "#" + c.map(v => v.toString(16).padStart(2, "0")).join("");
+}
+function buildSkySceneHTML(innerStripHtml, isDark) {
+  const used = store.get(SKY_USED_KEY, false);
+  const label = isDark ? "目前為深色，切換到淺色模式" : "目前為淺色，切換到深色模式";
+  const tip = `輕點${isDark ? "月亮" : "太陽"} · 上下拖曳`;
+  return `
+    <div class="eu-sky-scene" id="eu-sky-scene">
+      <div class="eu-sky-backdrop" aria-hidden="true">
+        <svg viewBox="0 0 460 185" preserveAspectRatio="xMidYMid slice">
+          ${SKY_STARS_SVG}
+          <g class="clouds"><path d="M-8 70H12q2-7 10-4 9-16 23-3 7-1 10 7h28m-66 5h20m4 0h10M205 94h32q5-9 15-7 15-21 29-5 10-5 18 7 7-1 12 5h27m-86 5h46m10 0h10M348 52h13q5-6 13-5 9-15 24-4 7-1 13 9h30m-35 5h19"/></g>
+          <g class="birds"><path d="M248 50q6-2 10 4 4-6 10-4m7-9q4-1 7 3 2-4 7-3m-5 17q4-1 6 2 2-3 6-2"/></g>
+        </svg>
+        <div class="eu-sky-orbit">
+          <div class="eu-sky-radiance"></div>
+          <svg class="eu-sky-orb" id="eu-sky-sun" viewBox="-26 -26 52 52" fill="none">
+            <circle r="21" fill="#f7ad37" opacity=".16"/>
+            <g stroke="#d18023" stroke-width="1.35" stroke-linecap="round"><path d="M0-13v-3M0 13v3M13 0h3M-13 0h-3M9.2-9.2l2-2M-9.2 9.2l-2 2M9.2 9.2l2 2M-9.2-9.2l-2-2"/></g>
+            <circle r="9.6" fill="#efae3f"/><path d="M-7 0q0-6 6-7" stroke="#ffe9a5" stroke-width="1.45" stroke-linecap="round"/>
+          </svg>
+          <svg class="eu-sky-orb" id="eu-sky-moon" viewBox="-26 -26 52 52">
+            <circle r="21" fill="currentColor" opacity=".11"/>
+            <path d="M-1-11A11.1 11.1 0 1 0 10 5.4Q-3.5 4-1-11Z" fill="currentColor"/>
+            <path d="M8-11Q8-7 12-7Q8-7 8-3Q8-7 4-7Q8-7 8-11Z" fill="#ffe8b4"/>
+          </svg>
+        </div>
+      </div>
+      <div class="eu-sky-whisper ${used ? "hidden" : ""}" id="eu-sky-whisper" aria-hidden="true">
+        <svg viewBox="0 0 16 18"><path d="M8 2v14m-4-4 4 4 4-4M4 6l4-4 4 4" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.55" fill="none"/></svg>
+        <span>${tip}</span>
+      </div>
+      <button type="button" id="eu-sky-switch" class="${used ? "used" : ""}" aria-label="${label}" aria-keyshortcuts="ArrowUp ArrowDown"></button>
+      ${innerStripHtml}
+    </div>`;
+}
+function cleanupSkyController() {
+  if (skyCtrl && typeof skyCtrl.destroy === "function") skyCtrl.destroy();
+  skyCtrl = null;
+}
+function initSkyController() {
+  cleanupSkyController();
+  const sceneEl = document.getElementById("eu-sky-scene");
+  const strip = document.getElementById("daybar");
+  const control = document.getElementById("eu-sky-switch");
+  const sun = document.getElementById("eu-sky-sun");
+  const moon = document.getElementById("eu-sky-moon");
+  const glow = sceneEl ? sceneEl.querySelector(".eu-sky-radiance") : null;
+  const whisper = document.getElementById("eu-sky-whisper");
+  const whisperText = whisper ? whisper.querySelector("span") : null;
+  if (!sceneEl || !strip || !control || !sun || !moon || !glow) return;
+
+  const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)");
+  const isReduced = () => !!(reduce && reduce.matches);
+  const rootEl = document.documentElement;
+  const setVar = (n, v) => rootEl.style.setProperty("--" + n, v);
+  let phase = rootEl.dataset.theme === "dark" ? 1 : 0;
+  let target = phase;
+  let frame = 0;
+  let momentumId = 0;
+  let detentTimer = 0;
+  let press = null;
+  let suppressUntil = -1;
+  let lastSide = phase === 1;
+  let mouse = null;
+  let blockClick = false;
+  let used = store.get(SKY_USED_KEY, false);
+
+  function markUsed() {
+    if (used) return;
+    used = true;
+    store.set(SKY_USED_KEY, true);
+    control.classList.add("used");
+  }
+  function updateOrbs(p) {
+    const fall = skyRamp(.02, .52, p), rise = skyRamp(.48, .98, p);
+    const dist = isReduced() ? 0 : Math.max(38, (sceneEl.clientWidth || 390) * .205);
+    const arcX = isReduced() ? 0 : -7 * Math.sin(Math.PI * fall);
+    sun.style.transform = `translate(${arcX.toFixed(2)}px,${(dist * fall).toFixed(2)}px) rotate(${isReduced() ? 0 : (fall * 34).toFixed(1)}deg)`;
+    moon.style.transform = `translateY(${(dist * (1 - rise)).toFixed(2)}px)`;
+    sun.style.opacity = String(1 - skyRamp(.38, .52, p));
+    moon.style.opacity = String(skyRamp(.48, .66, p));
+    const horizonGlow = (.66 + .34 * Math.sin(Math.PI * skyRamp(.05, .65, p))) * (1 - skyRamp(.44, .74, p));
+    glow.style.opacity = String(horizonGlow);
+    glow.style.transform = `translate(${arcX.toFixed(2)}px,${(dist * fall).toFixed(2)}px)`;
+  }
+  function paintPhase(p) {
+    phase = skyClamp(p);
+    const idx = phase < .36 ? 0 : phase < .64 ? 1 : 2;
+    const rawT = (phase - SKY_KNOTS[idx]) / (SKY_KNOTS[idx + 1] - SKY_KNOTS[idx]);
+    const smoothT = rawT * rawT * (3 - 2 * rawT);
+    for (const [key, stops] of Object.entries(SKY_SPLINE)) {
+      setVar(key, skyMix(stops[idx], stops[idx + 1], smoothT));
+    }
+    const dark = phase >= .5;
+    rootEl.dataset.theme = dark ? "dark" : "light";
+    setVar("eu-sky-on", dark ? "#0B1520" : "#FFFFFF");
+    const mid = 1 - skyClamp(Math.abs(phase - .5) / .08);
+    if (mid > 0) {
+      for (const k of ["sky-lon", "sky-bcn", "sky-par", "sky-vie", "sky-szg", "sky-bud", "sky-night", "sky-prg", "sky-tpe"]) {
+        setVar(k, skyMix(rootEl.style.getPropertyValue("--" + k), dark ? "#FFFFFF" : "#000000", mid * .26));
+      }
+    }
+    setVar("sky-stars-hi", skyRamp(.42, .72, phase));
+    setVar("sky-stars-lo", skyRamp(.64, .96, phase));
+    setVar("sky-lights", skyRamp(.40, .84, phase));
+    setVar("sky-dusk-water", Math.sin(Math.PI * skyRamp(.18, .66, phase)));
+    setVar("sky-clouds", .27 * (1 - skyRamp(.42, .90, phase)));
+    setVar("sky-birds", .78 * (1 - skyRamp(.18, .50, phase)));
+    setVar("sky-water", .42 + .30 * phase);
+    updateOrbs(phase);
+  }
+  function updateHud(p) {
+    if (!whisperText) return;
+    if (p < .22) whisperText.textContent = "冬日晴光 · 放開維持白天";
+    else if (p < .50) whisperText.textContent = "暖橘黃昏 · 放開維持白天";
+    else if (p < .78) whisperText.textContent = "藍調暮色 · 放開進入黑夜";
+    else whisperText.textContent = "午夜星空 · 放開進入黑夜";
+  }
+  function syncFromState() {
+    if (press || frame) return;
+    const isDark = rootEl.dataset.theme === "dark";
+    phase = isDark ? 1 : 0;
+    target = phase;
+    lastSide = isDark;
+    updateOrbs(phase);
+    control.setAttribute("aria-label", isDark ? "目前為深色，切換到淺色模式" : "目前為淺色，切換到深色模式");
+    control.classList.toggle("used", used);
+    if (whisper && whisperText) {
+      whisperText.textContent = `輕點${isDark ? "月亮" : "太陽"} · 上下拖曳`;
+      whisper.classList.toggle("hidden", used);
+    }
+  }
+  function stopTween() { cancelAnimationFrame(frame); frame = 0; }
+  function stopMomentum() {
+    if (momentumId) { cancelAnimationFrame(momentumId); momentumId = 0; }
+    strip.classList.remove("grab");
+  }
+  function launchMomentum(vx) {
+    stopMomentum();
+    if (isReduced() || Math.abs(vx) < 0.08) { strip.classList.remove("grab"); return; }
+    strip.classList.add("grab");
+    let v = vx, last = performance.now();
+    const stepGlide = now => {
+      const dt = Math.min(32, now - last);
+      last = now;
+      const prev = strip.scrollLeft;
+      strip.scrollLeft = prev - v * dt;
+      v *= Math.pow(.92, dt / 16);
+      if (Math.abs(v) > 0.025 && Math.abs(strip.scrollLeft - prev) > 0.1) {
+        momentumId = requestAnimationFrame(stepGlide);
+      } else {
+        momentumId = 0;
+        strip.classList.remove("grab");
+      }
+    };
+    momentumId = requestAnimationFrame(stepGlide);
+  }
+  function animateTo(end) {
+    stopTween();
+    target = end;
+    lastSide = end === 1;
+    const start = phase, when = performance.now();
+    const duration = isReduced() ? 0 : Math.round(620 * Math.sqrt(Math.abs(start - end)));
+    function run(now) {
+      const t = duration ? skyClamp((now - when) / duration) : 1;
+      paintPhase(start + (end - start) * (.5 - .5 * Math.cos(Math.PI * t)));
+      if (t < 1) {
+        frame = requestAnimationFrame(run);
+      } else {
+        frame = 0;
+        commitTheme(end === 1 ? "dark" : "light", { silent: true });
+      }
+    }
+    run(when);
+  }
+
+  function onPtrDown(e) {
+    if (!e.isPrimary || e.button !== 0 || press) return;
+    stopTween(); stopMomentum(); suppressUntil = -1;
+    lastSide = phase >= .5;
+    press = {
+      id: e.pointerId, x: e.clientX, y: e.clientY, base: phase, original: target,
+      offset: strip.scrollLeft, axis: null, hist: [{ x: e.clientX, t: performance.now() }]
+    };
+    try { control.setPointerCapture(e.pointerId); } catch (_) {}
+  }
+  function onPtrMove(e) {
+    if (!press || press.id !== e.pointerId) return;
+    const dx = e.clientX - press.x, dy = e.clientY - press.y;
+    if (!press.axis) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return;
+      press.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+      if (press.axis === "x") {
+        strip.classList.add("grab");
+      } else {
+        sceneEl.classList.add("dragging");
+        if (whisper) whisper.classList.remove("hidden");
+      }
+    }
+    if (press.axis === "x") {
+      const now = performance.now();
+      strip.scrollLeft = press.offset - dx;
+      press.hist.push({ x: e.clientX, t: now });
+      if (press.hist.length > 5) press.hist.shift();
+      return;
+    }
+    paintPhase(press.base + dy / 104);
+    updateHud(phase);
+    const side = phase >= .5;
+    if (side !== lastSide) {
+      lastSide = side;
+      if (!isReduced()) {
+        sceneEl.classList.remove("detent");
+        void sceneEl.offsetWidth;
+        sceneEl.classList.add("detent");
+        clearTimeout(detentTimer);
+        detentTimer = setTimeout(() => sceneEl.classList.remove("detent"), 240);
+      }
+      if (navigator.vibrate) { try { navigator.vibrate(8); } catch (_) {} }
+    }
+  }
+  function onPtrEnd(e, cancelled) {
+    if (!press || press.id !== e.pointerId) return;
+    if (!cancelled) onPtrMove(e);
+    const p = press; press = null;
+    sceneEl.classList.remove("dragging");
+    try { if (control.hasPointerCapture(e.pointerId)) control.releasePointerCapture(e.pointerId); } catch (_) {}
+    suppressUntil = performance.now() + 600;
+    if (p.axis === "x") {
+      let vx = 0;
+      if (!cancelled && p.hist.length >= 2) {
+        const a = p.hist[0], b = p.hist[p.hist.length - 1], dt = b.t - a.t;
+        if (dt > 0 && dt < 160) vx = (b.x - a.x) / dt;
+      }
+      launchMomentum(vx);
+      if (phase !== p.original) animateTo(p.original);
+      else syncFromState();
+      return;
+    }
+    strip.classList.remove("grab");
+    if (cancelled) { animateTo(p.original); return; }
+    markUsed();
+    if (!p.axis) animateTo(1 - p.original);
+    else animateTo(phase >= .5 ? 1 : 0);
+  }
+  const onUp = e => onPtrEnd(e, false);
+  const onCancel = e => onPtrEnd(e, true);
+  const onClick = e => {
+    if (!press && (e.detail === 0 || performance.now() > suppressUntil)) {
+      markUsed();
+      animateTo(1 - target);
+    }
+  };
+  const onKeyDown = e => {
+    if (!press && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      e.preventDefault();
+      markUsed();
+      animateTo(e.key === "ArrowDown" ? 1 : 0);
+    }
+  };
+  const onStripDown = e => {
+    stopMomentum();
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    blockClick = false;
+    mouse = { x: e.clientX, y: e.clientY, offset: strip.scrollLeft, id: e.pointerId, held: false, hist: [{ x: e.clientX, t: performance.now() }] };
+  };
+  const onWinMove = e => {
+    if (!mouse || mouse.id !== e.pointerId) return;
+    const dx = e.clientX - mouse.x;
+    if (!mouse.held && Math.abs(dx) > 5 && Math.abs(dx) > Math.abs(e.clientY - mouse.y)) {
+      mouse.held = true;
+      try { strip.setPointerCapture(e.pointerId); } catch (_) {}
+      strip.classList.add("grab");
+    }
+    if (mouse.held) {
+      strip.scrollLeft = mouse.offset - dx;
+      mouse.hist.push({ x: e.clientX, t: performance.now() });
+      if (mouse.hist.length > 5) mouse.hist.shift();
+    }
+  };
+  const onWinUp = e => {
+    if (!mouse || e.pointerId !== mouse.id) return;
+    const m = mouse; mouse = null;
+    blockClick = m.held;
+    if (blockClick) setTimeout(() => { blockClick = false; }, 250);
+    let vx = 0;
+    if (m.held && m.hist.length >= 2) {
+      const a = m.hist[0], b = m.hist[m.hist.length - 1], dt = b.t - a.t;
+      if (dt > 0 && dt < 160) vx = (b.x - a.x) / dt;
+    }
+    launchMomentum(vx);
+  };
+  const onStripClick = e => {
+    if (blockClick && e.detail > 0) { e.preventDefault(); e.stopPropagation(); blockClick = false; }
+  };
+
+  control.addEventListener("pointerdown", onPtrDown);
+  control.addEventListener("pointermove", onPtrMove);
+  control.addEventListener("pointerup", onUp);
+  control.addEventListener("pointercancel", onCancel);
+  control.addEventListener("lostpointercapture", onCancel);
+  control.addEventListener("click", onClick);
+  control.addEventListener("keydown", onKeyDown);
+  strip.addEventListener("pointerdown", onStripDown);
+  strip.addEventListener("click", onStripClick, true);
+  window.addEventListener("pointermove", onWinMove);
+  window.addEventListener("pointerup", onWinUp);
+  window.addEventListener("pointercancel", onWinUp);
+
+  syncFromState();
+  skyCtrl = {
+    syncFromState,
+    destroy() {
+      stopTween(); stopMomentum(); clearTimeout(detentTimer);
+      press = null; mouse = null;
+      sceneEl.classList.remove("dragging", "detent");
+      control.removeEventListener("pointerdown", onPtrDown);
+      control.removeEventListener("pointermove", onPtrMove);
+      control.removeEventListener("pointerup", onUp);
+      control.removeEventListener("pointercancel", onCancel);
+      control.removeEventListener("lostpointercapture", onCancel);
+      control.removeEventListener("click", onClick);
+      control.removeEventListener("keydown", onKeyDown);
+      strip.removeEventListener("pointerdown", onStripDown);
+      strip.removeEventListener("click", onStripClick, true);
+      window.removeEventListener("pointermove", onWinMove);
+      window.removeEventListener("pointerup", onWinUp);
+      window.removeEventListener("pointercancel", onWinUp);
+    }
+  };
+}
+
 function renderPlan() {
+  cleanupSkyController();
+  clearSkyPreviewStyles();
   const daysList = activeDays();
   const curIdx = activeSelIdx();
   const todayDate = tripNow().date;
@@ -1740,7 +2137,7 @@ function renderPlan() {
       </div>
       <label class="eu-city-jump">切換城市 ⌄<select id="sky-jump" aria-label="切換城市" onchange="jumpSkylineCity(this)">${jumpOptions}</select></label>
     </div>
-    <div class="daybar eu-sky-strip" id="daybar" style="--sky-accent:${activeAccent}"><div class="eu-sky-track">${skyTrackHtml}</div></div>
+    ${buildSkySceneHTML(`<div class="daybar eu-sky-strip" id="daybar" style="--sky-accent:${activeAccent}"><div class="eu-sky-track">${skyTrackHtml}</div></div>`, document.documentElement.dataset.theme === "dark")}
     <div class="eu-day-card">
       <div class="eu-day-text">
         <div class="eu-day-meta">
@@ -1801,6 +2198,7 @@ function renderPlan() {
     }
     requestAnimationFrame(pinSkylineNames);
   }
+  initSkyController();
   if (typeof closeTools === "function") closeTools();
 }
 window.selectDay = window.selectActiveDay;
@@ -1809,7 +2207,7 @@ window.selectDay = window.selectActiveDay;
 let tx = null, ty = null;
 document.addEventListener("touchstart", e => {
   if (!$("#page-plan").classList.contains("active")) return;
-  if (e.target.closest("button, a, input, summary, .daybar")) { tx = ty = null; return; }
+  if (e.target.closest("button, a, input, summary, .daybar, .eu-sky-scene")) { tx = ty = null; return; }
   tx = e.touches[0].clientX; ty = e.touches[0].clientY;
 }, { passive: true });
 document.addEventListener("touchend", e => {
@@ -3251,6 +3649,10 @@ function go(tab, arg, fromHistory = false) {
     pageDetails[oldTab] = [...oldPage.querySelectorAll("details")].map(el => el.open);
   }
   if (oldPage && oldPage.id === "page-" + tab && arg === undefined && !fromHistory) return;
+  if (oldPage && oldPage.id === "page-plan" && tab !== "plan") {
+    cleanupSkyController();
+    clearSkyPreviewStyles();
+  }
   if (tab === "plan" && typeof arg === "number") setActiveSelIdx(arg);
   if (tab === "orders" && typeof arg === "string") {
     const map = { "sec-fl": "fl", "sec-ho": "ho", "sec-ce": "ce", "sec-rs": "rs", fl: "fl", ho: "ho", ce: "ce", rs: "rs" };
@@ -3286,10 +3688,10 @@ document.querySelectorAll("#tabbar .tab").forEach(t => t.addEventListener("click
 /* ===== init ===== */
 let swReady = false;
 if ("caches" in window) {
-  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v56").forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v57").forEach(k => caches.delete(k))).catch(() => {});
 }
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
-  navigator.serviceWorker.register("sw.js?v=56").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=57").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
 }
 window.addEventListener("online", updateOfflineNote);
 window.addEventListener("offline", updateOfflineNote);
