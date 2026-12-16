@@ -64,6 +64,11 @@ function panorama(key, n) {
   };
   const seed = key.charCodeAt(0) + key.charCodeAt(key.length - 1);
   const far = seq(10 * n, i => { const h = 14 + (i * 29 + seed) % 23; return P('M' + i * 10 + ' 99v-' + h + 'l5 -4l5 4v' + h + 'Z'); });
+  const terraceMask = seq(n * 4, i => {
+    const h = 14 + (i * 19 + seed) % 17;
+    const roofMask = [P('M0 0L12 -12L25 0Z'), P('M1 0L4 -9H20L24 0Z'), P('M0 0V-4H5V-8H19V-4H25V0Z'), P('M0 0L5 -6H21L25 0Z')][(seed + i) % 4];
+    return G(i * 25, 99 - h, 1, P('M0 0H25V' + h + 'H0ZM3 0V-11H6V0') + roofMask);
+  });
   const terrace = seq(n * 4, i => {
     const h = 14 + (i * 19 + seed) % 17;
     const roof = [P('M0 0L12 -12L25 0Z') + C(12, -4, 1.5), P('M1 0L4 -9H20L24 0Z') + hatch(4, -1, 5), P('M0 0V-4H5V-8H19V-4H25V0Z'), P('M0 0L5 -6H21L25 0Z') + steps(2, 6, 0, 9, 'M0 0V-5L2 -8L4 -5V0Z')][(seed + i) % 4];
@@ -71,7 +76,13 @@ function panorama(key, n) {
   });
   const trees = seq(n * 2, i => G(4 + i * 50 + (seed + i * 7) % 14, 99, .52 + (i % 3) * .1, ink(P('M-2 0V-7Q-13 -8 -7 -16Q-8 -20 -5 -22Q0 -34 5 -22Q10 -20 7 -15Q13 -5 2 -7V0Z'), .65)));
   const windows = (x, y, k, gap, w = 1.8, h = 3) => seq(k, i => '<rect x="' + (x + gap * i) + '" y="' + y + '" width="' + w + '" height="' + h + '" rx=".5"/>');
-  const tinyLights = seq(n * 4, i => {
+  const tinyLightsB = seq(n * 4, i => {
+    if (i % 2 !== 0) return '';
+    const h = 14 + (i * 19 + seed) % 17;
+    return windows(i * 25 + 3 + 5.5 * ((i + seed) % 3), 99 - h + 3.5, 1 + i % 2, 5.5, 1.9, 3.2);
+  });
+  const tinyLightsC = seq(n * 4, i => {
+    if (i % 2 === 0) return '';
     const h = 14 + (i * 19 + seed) % 17;
     return windows(i * 25 + 3 + 5.5 * ((i + seed) % 3), 99 - h + 3.5, 1 + i % 2, 5.5, 1.9, 3.2);
   });
@@ -108,13 +119,15 @@ function panorama(key, n) {
       '<g fill="#fed689">' + C(38, 13, 1.5) + seq(6, i => windows(33.5, 29 + i * 7, 3, 4.2, 1.6, 3.2)) + '<circle cx="69" cy="31" r="1.4" fill="#ff9e8a"/></g>' : '';
   const water = thin(seq(10 * n, i => P('M' + i * 10 + ' ' + (103 + i % 3 * 3) + 'h' + (4 + (i * 7) % 13))));
   const glints = thin(seq(n * 2, i => P('M' + (12 + i * 50 + (seed + i * 11) % 13) + ' 102h9m-6 3h5m-8 3h4')));
-  return '<svg viewBox="0 0 ' + W + ' 112" preserveAspectRatio="none" fill="var(--paper)" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' +
-    ink(far, .095) + alpha(.42, terrace) +
-    '<g class="lamps" stroke="none" fill="#f7c580">' + alpha(.71, tinyLights) + '</g>' +
+  return '<svg viewBox="0 0 ' + W + ' 112" preserveAspectRatio="none" fill="var(--sky-bldg-fill, var(--paper))" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' +
+    ink(far, .095) + '<g class="terrace-mask" fill="var(--sky-bldg-fill, var(--paper))" stroke="none">' + terraceMask + '</g>' + alpha(.42, terrace) +
+    '<g class="lamps lamps-b" stroke="none" fill="#f7c580">' + alpha(.71, tinyLightsB) + '</g>' +
+    '<g class="lamps lamps-c" stroke="none" fill="#f7c580">' + alpha(.71, tinyLightsC) + '</g>' +
     (scenes[key] || []).map(([x, a, s]) => G(W * x, 99, s || 1, a)).join('') + trees + P('M0 99H' + W) +
-    '<g class="lamps" fill="#ffcf87" stroke="none">' + lamps + '</g>' +
+    '<g class="lamps lamps-a" fill="#ffcf87" stroke="none">' + lamps + '</g>' +
+    '<rect class="horizon-mask" x="0" y="99" width="' + W + '" height="14" fill="var(--paper)" stroke="none"/>' +
     '<g class="water">' + water + '</g>' +
     '<g class="water-dusk" stroke="#f7b277">' + alpha(.46, glints) + '</g>' +
-    '<g class="lamps" stroke="#ffd891">' + alpha(.76, glints) + '</g></svg>';
+    '<g class="lamps lamps-c" stroke="#ffd891">' + alpha(.76, glints) + '</g></svg>';
 }
 window.skylinePanorama = panorama;

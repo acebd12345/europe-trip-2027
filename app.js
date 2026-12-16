@@ -8,8 +8,12 @@ const SKY_USED_KEY = "eu_sky_used";
 const SKY_PREVIEW_VARS = [
   "--paper", "--card", "--ink", "--ink-soft", "--line",
   "--sky-top", "--sky-mid", "--sky-glow", "--sky-dusk", "--sky-halo",
-  "--sky-stars-hi", "--sky-stars-lo", "--sky-clouds", "--sky-birds",
-  "--sky-lights", "--sky-water", "--sky-dusk-water", "--eu-sky-on",
+  "--sky-bldg-fill", "--sky-cloud-color",
+  "--sky-stars-hi", "--sky-stars-lo", "--sky-stars-xs",
+  "--sky-clouds", "--sky-birds",
+  "--sky-lights", "--sky-lights-a", "--sky-lights-b", "--sky-lights-c",
+  "--sky-water", "--sky-dusk-water", "--eu-sky-on",
+  "--sun-core", "--sun-ray", "--sun-highlight",
   "--sky-lon", "--sky-bcn", "--sky-par", "--sky-vie", "--sky-szg",
   "--sky-bud", "--sky-night", "--sky-prg", "--sky-tpe"
 ];
@@ -1649,51 +1653,112 @@ window.jumpSkylineCity = function (selEl) {
 };
 window.addEventListener("resize", pinSkylineNames, { passive: true });
 
-/* ===== Route A: 互動式日夜天際線控制器（點擊切換＋按住拖曳黃昏／暮色）===== */
+/* ===== 日月東昇西落互動天際線控制器（點擊切換＋按住拖曳）===== */
 const SKY_STAR_COORDS = [
-  [12, 30, 2.2], [32, 54, 1.0], [46, 16, .85], [76, 52, 1.2], [92, 26, .8],
-  [142, 22, .7], [156, 52, 1.15], [178, 42, 2.3], [192, 74, .85], [216, 52, 1.2],
-  [234, 34, .85], [248, 66, .9], [264, 44, 1.35], [284, 22, .9], [298, 60, 2.45],
-  [318, 39, .75], [336, 52, 1.25], [362, 16, .85], [374, 65, .75], [388, 32, 2.15],
-  [412, 46, 1.2], [442, 24, .85], [450, 56, 2.05], [272, 86, 1.1], [102, 84, .85]
+  [14, 28, 2.2], [32, 54, 1.0], [48, 17, .85], [64, 34, 1.35], [76, 54, 1.15], [94, 24, .82],
+  [124, 42, .9], [142, 21, .75], [156, 52, 1.2], [178, 40, 2.3], [194, 72, .85], [216, 50, 1.25],
+  [234, 31, .88], [248, 65, .92], [264, 43, 1.4], [284, 22, .9], [298, 58, 2.4],
+  [318, 38, .78], [336, 51, 1.28], [362, 17, .86], [374, 64, .78], [388, 30, 2.15],
+  [412, 46, 1.22], [428, 66, .88], [442, 23, .86], [450, 55, 2.05], [272, 84, 1.05], [106, 80, .82]
 ];
 const SKY_STARS_SVG = (() => {
-  const hi = [], lo = [];
+  const hi = [], lo = [], xs = [];
   SKY_STAR_COORDS.forEach(([x, y, r], i) => {
-    const s = r >= 2
-      ? `<g transform="translate(${x} ${y}) scale(${r / 2})" fill="#ffe0a7"><path class="star" style="--delay:${(-i * .41).toFixed(2)}s" d="M0-3Q0 0 2.7 0Q0 0 0 3Q0 0-2.7 0Q0 0 0-3Z"/></g>`
-      : `<circle cx="${x}" cy="${y}" r="${r}" fill="${i % 2 ? "#d1dded" : "#f5d99c"}" opacity="${(.45 + (i % 4) * .13).toFixed(2)}"/>`;
-    (r >= 1.2 ? hi : lo).push(s);
+    const delay = (-((i * 0.67) % 5.9)).toFixed(2);
+    const dur = (4.1 + ((i * 7) % 11) * 0.27).toFixed(2);
+    if (r >= 2.0) {
+      hi.push(`<g transform="translate(${x} ${y}) scale(${(r / 2).toFixed(2)})" fill="#ffe2ab"><path class="star" style="--delay:${delay}s;--dur:${dur}s" d="M0-3Q0 0 2.7 0Q0 0 0 3Q0 0-2.7 0Q0 0 0-3Z"/></g>`);
+    } else if (r >= 1.15) {
+      const shimmer = i % 2 === 0 ? ` class="star" style="--delay:${delay}s;--dur:${dur}s"` : "";
+      lo.push(`<circle${shimmer} cx="${x}" cy="${y}" r="${r}" fill="${i % 3 ? "#f5dc9f" : "#d5e2f2"}" opacity="${(.52 + (i % 4) * .11).toFixed(2)}"/>`);
+    } else {
+      xs.push(`<circle cx="${x}" cy="${y}" r="${r}" fill="${i % 2 ? "#cfdced" : "#f3daa3"}" opacity="${(.36 + (i % 4) * .08).toFixed(2)}"/>`);
+    }
   });
-  return `<g class="stars-hi">${hi.join("")}</g><g class="stars-lo">${lo.join("")}</g>`;
+  return `<g class="stars-hi">${hi.join("")}</g><g class="stars-lo">${lo.join("")}</g><g class="stars-xs">${xs.join("")}</g>`;
 })();
-const SKY_KNOTS = [0, .36, .64, 1];
-const SKY_SPLINE = {
-  paper: ["#F7F4EE", "#FAE8CF", "#25354E", "#0B1520"],
-  card:  ["#FFFFFF", "#FFF5E7", "#2F415C", "#122030"],
-  ink:   ["#16283C", "#262328", "#EEF1F4", "#EEF1F4"],
-  "ink-soft": ["#546270", "#6C5A52", "#B9C6D6", "#A6B5C6"],
-  line:  ["#E3DFD6", "#E2CDB7", "#40536D", "#22364B"],
-  "sky-top":  ["#E9F1EF", "#F5BE92", "#394673", "#0C1827"],
-  "sky-mid":  ["#F4EFE4", "#FAD7A8", "#4D4E7B", "#102033"],
-  "sky-glow": ["#FFF4DB", "#FFD68C", "#9C5F67", "#172B40"],
-  "sky-dusk": ["#F7F4EE", "#F6BA86", "#724D6B", "#172B40"],
-  "sky-halo": ["#C68128", "#CF7B24", "#E5BA68", "#E7C478"],
-  "sky-lon":   ["#9E342D", "#B64431", "#EB8D83", "#E87C75"],
-  "sky-bcn":   ["#AE5026", "#BE5428", "#EB9C6C", "#EB9866"],
-  "sky-par":   ["#1F4466", "#284D72", "#82B9EC", "#7CB2E4"],
-  "sky-vie":   ["#896123", "#986619", "#E5BF76", "#E5BD72"],
-  "sky-szg":   ["#25577D", "#2F618A", "#7ABAE9", "#77B9E8"],
-  "sky-bud":   ["#1E5A4C", "#246657", "#63C5AD", "#5EC2A9"],
-  "sky-night": ["#374164", "#464A72", "#A8B8E8", "#A4B5E6"],
-  "sky-prg":   ["#724267", "#864A72", "#DC94CA", "#D88EC5"],
-  "sky-tpe":   ["#143451", "#1F4468", "#9EC5E8", "#9EC5E8"]
+
+const SKY_CITIES = ["sky-lon", "sky-bcn", "sky-par", "sky-vie", "sky-szg", "sky-bud", "sky-night", "sky-prg", "sky-tpe"];
+const SKY_KNOTS_D2N = [0, 0.25, 0.48, 0.68, 1];
+const SKY_SPLINE_D2N = {
+  "sky-top":         ["#E9F1EF", "#EDE4D0", "#D9A082", "#34446E", "#0C1827"],
+  "sky-mid":         ["#F4EFE4", "#F7E2BF", "#F0AD7B", "#4F4D78", "#102033"],
+  "sky-glow":        ["#FFF4DB", "#FFE2A1", "#F7A566", "#985B68", "#172B40"],
+  "sky-dusk":        ["#F7F4EE", "#F8E5C8", "#F1A772", "#6E4C6B", "#172B40"],
+  "sky-halo":        ["#C68128", "#CF8327", "#D96F28", "#E4B868", "#E7C478"],
+  "sky-bldg-fill":   ["#F7F4EE", "#F5E9D6", "#E2C4A8", "#203048", "#0B1520"],
+  "sky-cloud-color": ["#48627A", "#9E7858", "#C8734F", "#7A627A", "#384B66"],
+  "sun-core":        ["#EFAE3F", "#F5B844", "#EE8238", "#DC5E2E", "#EFAE3F"],
+  "sun-ray":         ["#D18023", "#D98624", "#D86426", "#C24E27", "#D18023"],
+  "sun-highlight":   ["#FFE9A5", "#FFF0B8", "#FFD18E", "#FFB47A", "#FFE9A5"]
 };
+const SKY_SURFACE_KNOTS_D2N = [0, 0.25, 0.51, 0.59, 1];
+const SKY_SURFACE_D2N = {
+  paper:      ["#F7F4EE", "#F9EFE0", "#F4DEC4", "#24344D", "#0B1520"],
+  card:       ["#FFFFFF", "#FFFBF4", "#FFF2E2", "#2D3F59", "#122030"],
+  "ink-soft": ["#546270", "#5B5D65", "#6E5850", "#B9C6D6", "#A6B5C6"],
+  line:       ["#E3DFD6", "#E5DACB", "#E1C7AE", "#3E526B", "#22364B"],
+  "sky-lon":  ["#9E342D", "#AA3D30", "#BA4A34", "#EB8D83", "#E87C75"],
+  "sky-bcn":  ["#AE5026", "#B75327", "#C2582B", "#EB9C6C", "#EB9866"],
+  "sky-par":  ["#1F4466", "#23496C", "#2C5278", "#82B9EC", "#7CB2E4"],
+  "sky-vie":  ["#896123", "#91641F", "#9D6B1D", "#E5BF76", "#E5BD72"],
+  "sky-szg":  ["#25577D", "#2A5C83", "#336790", "#7ABAE9", "#77B9E8"],
+  "sky-bud":  ["#1E5A4C", "#216152", "#276B5B", "#63C5AD", "#5EC2A9"],
+  "sky-night":["#374164", "#3E456B", "#494D76", "#A8B8E8", "#A4B5E6"],
+  "sky-prg":  ["#724267", "#7D466D", "#8B4D76", "#DC94CA", "#D88EC5"],
+  "sky-tpe":  ["#143451", "#193D5D", "#234A6E", "#9EC5E8", "#9EC5E8"]
+};
+
+const SKY_KNOTS_N2D = [0, 0.30, 0.54, 0.76, 1];
+const SKY_SPLINE_N2D = {
+  "sky-top":         ["#0C1827", "#1D2F4E", "#97A4C4", "#C7DBE6", "#E9F1EF"],
+  "sky-mid":         ["#102033", "#2C4164", "#B79EB9", "#ECE5DF", "#F4EFE4"],
+  "sky-glow":        ["#172B40", "#4A587B", "#F2C3B7", "#FCE9CF", "#FFF4DB"],
+  "sky-dusk":        ["#172B40", "#394869", "#F3D1C2", "#FAF0E2", "#F7F4EE"],
+  "sky-halo":        ["#E7C478", "#DFC086", "#D9A072", "#CF8F48", "#C68128"],
+  "sky-bldg-fill":   ["#0B1520", "#182840", "#82829A", "#EFE5DB", "#F7F4EE"],
+  "sky-cloud-color": ["#384B66", "#6D7C9E", "#C49BA8", "#9B9896", "#48627A"],
+  "sun-core":        ["#EFAE3F", "#F2B68E", "#F5C087", "#F2B85E", "#EFAE3F"],
+  "sun-ray":         ["#D18023", "#D69370", "#DB9764", "#D68938", "#D18023"],
+  "sun-highlight":   ["#FFE9A5", "#FFE2D2", "#FFEAD0", "#FFECA8", "#FFE9A5"]
+};
+const SKY_SURFACE_KNOTS_N2D = [0, 0.44, 0.53, 0.76, 1];
+const SKY_SURFACE_N2D = {
+  paper:      ["#0B1520", "#17273E", "#F4EAE5", "#F6F0E9", "#F7F4EE"],
+  card:       ["#122030", "#1E304B", "#FFF9F6", "#FFFCFA", "#FFFFFF"],
+  "ink-soft": ["#A6B5C6", "#B6C3D4", "#6B5D63", "#5C636B", "#546270"],
+  line:       ["#22364B", "#344A65", "#E5D6CE", "#E4DDD4", "#E3DFD6"],
+  "sky-lon":  ["#E87C75", "#EA8C85", "#9B3C42", "#9D3732", "#9E342D"],
+  "sky-bcn":  ["#EB9866", "#ECA174", "#AC5736", "#AD532D", "#AE5026"],
+  "sky-par":  ["#7CB2E4", "#89BCEB", "#26486B", "#224668", "#1F4466"],
+  "sky-vie":  ["#E5BD72", "#E6C27D", "#8E632D", "#8B6227", "#896123"],
+  "sky-szg":  ["#77B9E8", "#85C2EC", "#2E5A82", "#29587F", "#25577D"],
+  "sky-bud":  ["#5EC2A9", "#6ECAB3", "#245C50", "#205B4E", "#1E5A4C"],
+  "sky-night":["#A4B5E6", "#B0C0EC", "#464B70", "#3D4469", "#374164"],
+  "sky-prg":  ["#D88EC5", "#DF9CCE", "#7C486D", "#76446A", "#724267"],
+  "sky-tpe":  ["#9EC5E8", "#AAD0F0", "#1D3B59", "#173754", "#143451"]
+};
+
 function skyClamp(v) { return Math.max(0, Math.min(1, v)); }
-function skyRamp(a, b, x) { const t = skyClamp((x - a) / (b - a)); return t * t * (3 - 2 * t); }
+function skyRamp(a, b, x) {
+  if (b === a) return x >= b ? 1 : 0;
+  const t = skyClamp((x - a) / (b - a));
+  return t * t * (3 - 2 * t);
+}
 function skyMix(a, b, t) {
   const c = [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t));
   return "#" + c.map(v => v.toString(16).padStart(2, "0")).join("");
+}
+function evalSkySpline(knots, spline, q, setVar) {
+  let idx = 0;
+  while (idx < knots.length - 2 && q >= knots[idx + 1]) idx++;
+  const span = knots[idx + 1] - knots[idx] || 1;
+  const rawT = skyClamp((q - knots[idx]) / span);
+  const smoothT = rawT * rawT * (3 - 2 * rawT);
+  for (const key in spline) {
+    const stops = spline[key];
+    setVar(key, skyMix(stops[idx], stops[idx + 1], smoothT));
+  }
 }
 function buildSkySceneHTML(innerStripHtml, isDark) {
   const used = store.get(SKY_USED_KEY, false);
@@ -1707,17 +1772,37 @@ function buildSkySceneHTML(innerStripHtml, isDark) {
           <g class="clouds"><path d="M-8 70H12q2-7 10-4 9-16 23-3 7-1 10 7h28m-66 5h20m4 0h10M205 94h32q5-9 15-7 15-21 29-5 10-5 18 7 7-1 12 5h27m-86 5h46m10 0h10M348 52h13q5-6 13-5 9-15 24-4 7-1 13 9h30m-35 5h19"/></g>
           <g class="birds"><path d="M248 50q6-2 10 4 4-6 10-4m7-9q4-1 7 3 2-4 7-3m-5 17q4-1 6 2 2-3 6-2"/></g>
         </svg>
-        <div class="eu-sky-orbit">
-          <div class="eu-sky-radiance"></div>
+        <div class="eu-sky-horizon-glow" id="eu-sky-horizon-glow"></div>
+        <div class="eu-sky-celestial-clip" id="eu-sky-celestial-clip">
+          <div class="eu-sky-sun-glow" id="eu-sky-sun-glow"></div>
+          <div class="eu-sky-moon-glow" id="eu-sky-moon-glow"></div>
           <svg class="eu-sky-orb" id="eu-sky-sun" viewBox="-26 -26 52 52" fill="none">
-            <circle r="21" fill="#f7ad37" opacity=".16"/>
-            <g stroke="#d18023" stroke-width="1.35" stroke-linecap="round"><path d="M0-13v-3M0 13v3M13 0h3M-13 0h-3M9.2-9.2l2-2M-9.2 9.2l-2 2M9.2 9.2l2 2M-9.2-9.2l-2-2"/></g>
-            <circle r="9.6" fill="#efae3f"/><path d="M-7 0q0-6 6-7" stroke="#ffe9a5" stroke-width="1.45" stroke-linecap="round"/>
+            <g class="orb-detent">
+              <circle class="orb-halo" r="21" fill="var(--sun-core, #efae3f)" opacity=".14"/>
+              <g class="sun-rays" stroke="var(--sun-ray, #d18023)" stroke-width="1.35" stroke-linecap="round"><path d="M0-13v-3M0 13v3M13 0h3M-13 0h-3M9.2-9.2l2-2M-9.2 9.2l-2 2M9.2 9.2l2 2M-9.2-9.2l-2-2"/></g>
+              <circle class="sun-core" r="9.6" fill="var(--sun-core, #efae3f)"/>
+              <path class="sun-hi" d="M-7 0q0-6 6-7" stroke="var(--sun-highlight, #ffe9a5)" stroke-width="1.45" stroke-linecap="round"/>
+            </g>
           </svg>
           <svg class="eu-sky-orb" id="eu-sky-moon" viewBox="-26 -26 52 52">
-            <circle r="21" fill="currentColor" opacity=".11"/>
-            <path d="M-1-11A11.1 11.1 0 1 0 10 5.4Q-3.5 4-1-11Z" fill="currentColor"/>
-            <path d="M8-11Q8-7 12-7Q8-7 8-3Q8-7 4-7Q8-7 8-11Z" fill="#ffe8b4"/>
+            <g class="orb-detent">
+              <circle class="orb-halo" r="21" fill="currentColor" opacity=".12"/>
+              <path d="M-1-11A11.1 11.1 0 1 0 10 5.4Q-3.5 4-1-11Z" fill="currentColor"/>
+              <path d="M8-11Q8-7 12-7Q8-7 8-3Q8-7 4-7Q8-7 8-11Z" fill="#ffe8b4"/>
+            </g>
+          </svg>
+        </div>
+      </div>
+      ${innerStripHtml}
+      <div class="eu-sky-water-fx" aria-hidden="true">
+        <div class="eu-sky-refl" id="eu-sky-sun-refl">
+          <svg viewBox="0 0 112 12" preserveAspectRatio="none" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round">
+            <path d="M16 2.2h22M44 2.2h24M74 2.2h20M26 5.4h18M50 5.4h16M71 5.4h12M36 8.6h14M55 8.6h11M45 10.8h10"/>
+          </svg>
+        </div>
+        <div class="eu-sky-refl" id="eu-sky-moon-refl">
+          <svg viewBox="0 0 112 12" preserveAspectRatio="none" fill="none" stroke="#EED7A1" stroke-width="1.05" stroke-linecap="round">
+            <path d="M30 2.6h16M52 2.6h18M76 2.6h10M38 6.0h12M56 6.0h14M46 9.2h12"/>
           </svg>
         </div>
       </div>
@@ -1726,7 +1811,6 @@ function buildSkySceneHTML(innerStripHtml, isDark) {
         <span>${tip}</span>
       </div>
       <button type="button" id="eu-sky-switch" class="${used ? "used" : ""}" aria-label="${label}" aria-keyshortcuts="ArrowUp ArrowDown"></button>
-      ${innerStripHtml}
     </div>`;
 }
 function cleanupSkyController() {
@@ -1739,27 +1823,77 @@ function initSkyController() {
   const strip = document.getElementById("daybar");
   const control = document.getElementById("eu-sky-switch");
   const sun = document.getElementById("eu-sky-sun");
+  const sunRays = sun ? sun.querySelector(".sun-rays") : null;
   const moon = document.getElementById("eu-sky-moon");
-  const glow = sceneEl ? sceneEl.querySelector(".eu-sky-radiance") : null;
+  const sunGlow = document.getElementById("eu-sky-sun-glow");
+  const moonGlow = document.getElementById("eu-sky-moon-glow");
+  const horizonGlow = document.getElementById("eu-sky-horizon-glow");
+  const sunRefl = document.getElementById("eu-sky-sun-refl");
+  const moonRefl = document.getElementById("eu-sky-moon-refl");
   const whisper = document.getElementById("eu-sky-whisper");
   const whisperText = whisper ? whisper.querySelector("span") : null;
-  if (!sceneEl || !strip || !control || !sun || !moon || !glow) return;
+  if (!sceneEl || !strip || !control || !sun || !moon || !sunGlow || !moonGlow || !horizonGlow) return;
 
   const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)");
   const isReduced = () => !!(reduce && reduce.matches);
   const rootEl = document.documentElement;
   const setVar = (n, v) => rootEl.style.setProperty("--" + n, v);
-  let phase = rootEl.dataset.theme === "dark" ? 1 : 0;
-  let target = phase;
+
+  const U_REST = 0.35;
+  const FULL_DURATION = 1380;
+  const DRAG_SPAN = 118;
+
+  const state = {
+    themeProgress: rootEl.dataset.theme === "dark" ? 1 : 0,
+    orbitProgress: 0,
+    transitionDirection: rootEl.dataset.theme === "dark" ? "nightToDay" : "dayToNight",
+    activeCelestial: rootEl.dataset.theme === "dark" ? "moon" : "sun",
+    isDragging: false,
+    isAnimating: false
+  };
+
+  let dims = { w: 390, skyAbove: 48, skyArt: 68, horizonY: 108, yApex: 35, yBelow: 126 };
   let frame = 0;
   let momentumId = 0;
   let detentTimer = 0;
   let press = null;
   let suppressUntil = -1;
-  let lastSide = phase === 1;
+  let lastCrossedDark = state.themeProgress >= 0.5;
   let mouse = null;
   let blockClick = false;
   let used = store.get(SKY_USED_KEY, false);
+  let customSetStartU = null;
+  let pendingTargetDark = rootEl.dataset.theme === "dark";
+  let currentSunU = U_REST;
+  let currentMoonU = U_REST;
+  let animMeta = null;
+  let isDestroyed = false;
+
+  function measureScene() {
+    const w = sceneEl.clientWidth || 390;
+    const skyEl = sceneEl.querySelector(".eu-sky-city svg");
+    const skyArt = (skyEl && skyEl.clientHeight) || 68;
+    const cs = getComputedStyle(sceneEl);
+    const skyAbove = parseFloat(cs.getPropertyValue("--sky-above")) || 48;
+    const horizonY = skyAbove + skyArt * (99 / 112);
+    dims = { w, skyAbove, skyArt, horizonY, yApex: 35, yBelow: horizonY + 18 };
+  }
+
+  function orbitPoint(u) {
+    const c = skyClamp(u);
+    const ang = Math.PI * c;
+    // Left (East, u=0) ~10% -> Rest (u=0.35) ~30.5% -> Apex (u=0.5) ~48.5% -> Right (West, u=1) ~90%
+    const xNorm = 0.50 - 0.40 * Math.cos(ang) - 0.015 * Math.sin(ang);
+    const x = xNorm * dims.w;
+    const lift = Math.pow(Math.max(0, Math.sin(ang)), 0.85);
+    const y = dims.yBelow - (dims.yBelow - dims.yApex) * lift;
+    return { x, y, lift };
+  }
+
+  function easeOutCubic(t) {
+    const c = 1 - skyClamp(t);
+    return 1 - c * c * c;
+  }
 
   function markUsed() {
     if (used) return;
@@ -1767,60 +1901,247 @@ function initSkyController() {
     store.set(SKY_USED_KEY, true);
     control.classList.add("used");
   }
-  function updateOrbs(p) {
-    const fall = skyRamp(.02, .52, p), rise = skyRamp(.48, .98, p);
-    const skyEl = sceneEl.querySelector(".eu-sky-city svg");
-    const skyH = (skyEl && skyEl.clientHeight) || 68;
-    const dist = isReduced() ? 0 : Math.max(36, Math.round(skyH * 0.92));
-    const arcX = isReduced() ? 0 : -7 * Math.sin(Math.PI * fall);
-    sun.style.transform = `translate(${arcX.toFixed(2)}px,${(dist * fall).toFixed(2)}px) rotate(${isReduced() ? 0 : (fall * 34).toFixed(1)}deg)`;
-    moon.style.transform = `translateY(${(dist * (1 - rise)).toFixed(2)}px)`;
-    sun.style.opacity = String(1 - skyRamp(.38, .52, p));
-    moon.style.opacity = String(skyRamp(.48, .66, p));
-    const horizonGlow = (.66 + .34 * Math.sin(Math.PI * skyRamp(.05, .65, p))) * (1 - skyRamp(.44, .74, p));
-    glow.style.opacity = String(horizonGlow);
-    glow.style.transform = `translate(${arcX.toFixed(2)}px,${(dist * fall).toFixed(2)}px)`;
+
+  function placeControlAt(pt) {
+    const swX = Math.max(26, Math.min(dims.w - 26, pt.x));
+    const swY = Math.max(26, Math.min(dims.horizonY - 20, pt.y));
+    control.style.transform = `translate3d(${(swX - 26).toFixed(2)}px,${(swY - 26).toFixed(2)}px,0)`;
   }
-  function paintPhase(p) {
-    phase = skyClamp(p);
-    const idx = phase < .36 ? 0 : phase < .64 ? 1 : 2;
-    const rawT = (phase - SKY_KNOTS[idx]) / (SKY_KNOTS[idx + 1] - SKY_KNOTS[idx]);
-    const smoothT = rawT * rawT * (3 - 2 * rawT);
-    for (const [key, stops] of Object.entries(SKY_SPLINE)) {
-      setVar(key, skyMix(stops[idx], stops[idx + 1], smoothT));
+
+  function positionAtRest(isDark) {
+    clearSkyPreviewStyles();
+    const restPt = isReduced() ? orbitPoint(U_REST) : orbitPoint(U_REST);
+    currentSunU = U_REST;
+    currentMoonU = U_REST;
+    state.themeProgress = isDark ? 1 : 0;
+    state.orbitProgress = 0;
+    state.transitionDirection = isDark ? "nightToDay" : "dayToNight";
+    state.activeCelestial = isDark ? "moon" : "sun";
+
+    const tx = (restPt.x - 26).toFixed(2);
+    const ty = (restPt.y - 26).toFixed(2);
+    sun.style.transform = `translate3d(${tx}px,${ty}px,0)`;
+    moon.style.transform = `translate3d(${tx}px,${ty}px,0)`;
+    if (sunRays) sunRays.style.transform = "rotate(0deg)";
+    sun.style.opacity = isDark ? "0" : "1";
+    moon.style.opacity = isDark ? "1" : "0";
+
+    const gtx = (restPt.x - 82).toFixed(2);
+    const gty = (restPt.y - 82).toFixed(2);
+    sunGlow.style.transform = `translate3d(${gtx}px,${gty}px,0) scale(1)`;
+    sunGlow.style.opacity = isDark ? "0" : "0.34";
+    sunGlow.style.setProperty("--sun-glow-inner", "rgba(255, 224, 154, 0.34)");
+    sunGlow.style.setProperty("--sun-glow-mid", "rgba(246, 174, 96, 0.14)");
+
+    moonGlow.style.transform = `translate3d(${gtx}px,${gty}px,0)`;
+    moonGlow.style.opacity = isDark ? "0.46" : "0";
+    horizonGlow.style.opacity = "0";
+
+    if (sunRefl) sunRefl.style.opacity = "0";
+    if (moonRefl) {
+      moonRefl.style.transform = `translate3d(${(restPt.x - 56).toFixed(2)}px,0,0)`;
+      moonRefl.style.opacity = isDark ? "0.34" : "0";
     }
-    const dark = phase >= .5;
-    rootEl.dataset.theme = dark ? "dark" : "light";
-    setVar("eu-sky-on", dark ? "#0B1520" : "#FFFFFF");
-    const mid = 1 - skyClamp(Math.abs(phase - .5) / .08);
-    if (mid > 0) {
-      for (const k of ["sky-lon", "sky-bcn", "sky-par", "sky-vie", "sky-szg", "sky-bud", "sky-night", "sky-prg", "sky-tpe"]) {
-        setVar(k, skyMix(rootEl.style.getPropertyValue("--" + k), dark ? "#FFFFFF" : "#000000", mid * .26));
+    placeControlAt(restPt);
+  }
+
+  function renderSkyFrame(dir, q) {
+    q = skyClamp(q);
+    state.transitionDirection = dir;
+    state.orbitProgress = q;
+
+    const setStartU = customSetStartU != null ? customSetStartU : U_REST;
+    let sunU, moonU, sunVis, moonVis, dark, themeMix;
+
+    if (dir === "dayToNight") {
+      themeMix = skyRamp(0.05, 0.95, q);
+      state.themeProgress = themeMix;
+
+      const sunSetT = skyRamp(0.0, 0.66, q);
+      sunU = setStartU + (1 - setStartU) * sunSetT;
+      const moonRiseT = easeOutCubic(skyClamp((q - 0.68) / 0.32));
+      moonU = U_REST * moonRiseT;
+
+      sunVis = q < 0.66 ? (1 - skyRamp(0.61, 0.66, q)) : 0;
+      moonVis = q > 0.66 ? skyRamp(0.66, 0.72, q) : 0;
+      state.activeCelestial = q < 0.67 ? "sun" : "moon";
+
+      evalSkySpline(SKY_KNOTS_D2N, SKY_SPLINE_D2N, q, setVar);
+      evalSkySpline(SKY_SURFACE_KNOTS_D2N, SKY_SURFACE_D2N, q, setVar);
+
+      dark = q >= 0.55;
+      rootEl.dataset.theme = dark ? "dark" : "light";
+      setVar("ink", dark ? "#EEF1F4" : "#16283C");
+      setVar("eu-sky-on", dark ? "#0B1520" : "#FFFFFF");
+
+      const mid = 1 - skyClamp(Math.abs(q - 0.55) / 0.08);
+      if (mid > 0) {
+        for (let i = 0; i < SKY_CITIES.length; i++) {
+          const k = SKY_CITIES[i];
+          setVar(k, skyMix(rootEl.style.getPropertyValue("--" + k), dark ? "#FFFFFF" : "#000000", mid * 0.2));
+        }
       }
+
+      setVar("sky-stars-hi", skyRamp(0.50, 0.74, q).toFixed(3));
+      setVar("sky-stars-lo", skyRamp(0.68, 0.92, q).toFixed(3));
+      setVar("sky-stars-xs", skyRamp(0.76, 0.98, q).toFixed(3));
+      setVar("sky-lights-a", skyRamp(0.46, 0.68, q).toFixed(3));
+      setVar("sky-lights-b", skyRamp(0.54, 0.78, q).toFixed(3));
+      setVar("sky-lights-c", skyRamp(0.64, 0.88, q).toFixed(3));
+      setVar("sky-lights", skyRamp(0.48, 0.82, q).toFixed(3));
+      setVar("sky-clouds", (0.27 * (1 - skyRamp(0.48, 0.82, q))).toFixed(3));
+      setVar("sky-birds", (0.78 * (1 - skyRamp(0.14, 0.44, q))).toFixed(3));
+      setVar("sky-dusk-water", (0.58 * Math.sin(Math.PI * skyRamp(0.20, 0.68, q))).toFixed(3));
+      setVar("sky-water", (0.42 + 0.30 * themeMix).toFixed(3));
+
+      const sunPt = isReduced() ? orbitPoint(U_REST) : orbitPoint(sunU);
+      const moonPt = isReduced() ? orbitPoint(U_REST) : orbitPoint(moonU);
+
+      const goldenPeak = Math.sin(Math.PI * skyRamp(0.14, 0.62, q));
+      const sunGlowOp = (0.34 + 0.48 * goldenPeak) * (1 - skyRamp(0.54, 0.67, q));
+      const sunGlowScale = 1 + 0.26 * goldenPeak;
+      sunGlow.style.setProperty("--sun-glow-inner", q < 0.32 ? "rgba(255, 224, 154, 0.36)" : "rgba(255, 190, 108, 0.42)");
+      sunGlow.style.setProperty("--sun-glow-mid", q < 0.32 ? "rgba(246, 174, 96, 0.14)" : "rgba(235, 118, 70, 0.18)");
+      sunGlow.style.transform = `translate3d(${(sunPt.x - 82).toFixed(2)}px,${(sunPt.y - 82).toFixed(2)}px,0) scale(${sunGlowScale.toFixed(3)})`;
+      sunGlow.style.opacity = sunGlowOp.toFixed(3);
+
+      moonGlow.style.transform = `translate3d(${(moonPt.x - 82).toFixed(2)}px,${(moonPt.y - 82).toFixed(2)}px,0)`;
+      moonGlow.style.opacity = (0.46 * skyRamp(0.68, 0.96, q)).toFixed(3);
+
+      const afterglowOp = Math.sin(Math.PI * skyRamp(0.38, 0.74, q)) * 0.72;
+      horizonGlow.style.setProperty("--sky-horizon-grad", "radial-gradient(ellipse at 50% 62%, rgba(248, 148, 86, 0.44) 0%, rgba(214, 100, 82, 0.18) 48%, transparent 74%)");
+      horizonGlow.style.transform = `translate3d(${(0.86 * dims.w - 110).toFixed(2)}px,${(dims.horizonY - 68).toFixed(2)}px,0)`;
+      horizonGlow.style.opacity = afterglowOp.toFixed(3);
+
+      if (sunRefl) {
+        const reflOp = Math.sin(Math.PI * skyRamp(0.18, 0.66, q)) * 0.86;
+        sunRefl.style.color = skyMix("#F3B468", "#EA7D44", skyRamp(0.24, 0.56, q));
+        sunRefl.style.transform = `translate3d(${(sunPt.x - 56).toFixed(2)}px,0,0)`;
+        sunRefl.style.opacity = reflOp.toFixed(3);
+      }
+      if (moonRefl) {
+        moonRefl.style.transform = `translate3d(${(moonPt.x - 56).toFixed(2)}px,0,0)`;
+        moonRefl.style.opacity = (0.34 * skyRamp(0.72, 0.98, q)).toFixed(3);
+      }
+
+      if (sunRays) {
+        sunRays.style.transform = `rotate(${(isReduced() ? 0 : (sunU - U_REST) * 28).toFixed(1)}deg)`;
+      }
+      sun.style.transform = `translate3d(${(sunPt.x - 26).toFixed(2)}px,${(sunPt.y - 26).toFixed(2)}px,0)`;
+      moon.style.transform = `translate3d(${(moonPt.x - 26).toFixed(2)}px,${(moonPt.y - 26).toFixed(2)}px,0)`;
+      sun.style.opacity = sunVis.toFixed(3);
+      moon.style.opacity = moonVis.toFixed(3);
+      placeControlAt(state.activeCelestial === "sun" ? sunPt : moonPt);
+    } else {
+      // nightToDay: Moon STILL moves right to set in the West; Sun rises in the East (left)!
+      themeMix = 1 - skyRamp(0.05, 0.95, q);
+      state.themeProgress = themeMix;
+
+      const moonSetT = skyRamp(0.0, 0.48, q);
+      moonU = setStartU + (1 - setStartU) * moonSetT;
+      const sunRiseT = easeOutCubic(skyClamp((q - 0.54) / 0.46));
+      sunU = U_REST * sunRiseT;
+
+      moonVis = q < 0.49 ? (1 - skyRamp(0.44, 0.49, q)) : 0;
+      sunVis = q > 0.53 ? skyRamp(0.53, 0.59, q) : 0;
+      state.activeCelestial = q < 0.52 ? "moon" : "sun";
+
+      evalSkySpline(SKY_KNOTS_N2D, SKY_SPLINE_N2D, q, setVar);
+      evalSkySpline(SKY_SURFACE_KNOTS_N2D, SKY_SURFACE_N2D, q, setVar);
+
+      dark = q < 0.49;
+      rootEl.dataset.theme = dark ? "dark" : "light";
+      setVar("ink", dark ? "#EEF1F4" : "#16283C");
+      setVar("eu-sky-on", dark ? "#0B1520" : "#FFFFFF");
+
+      const mid = 1 - skyClamp(Math.abs(q - 0.49) / 0.08);
+      if (mid > 0) {
+        for (let i = 0; i < SKY_CITIES.length; i++) {
+          const k = SKY_CITIES[i];
+          setVar(k, skyMix(rootEl.style.getPropertyValue("--" + k), dark ? "#FFFFFF" : "#000000", mid * 0.2));
+        }
+      }
+
+      setVar("sky-stars-xs", (1 - skyRamp(0.06, 0.30, q)).toFixed(3));
+      setVar("sky-stars-lo", (1 - skyRamp(0.12, 0.40, q)).toFixed(3));
+      setVar("sky-stars-hi", (1 - skyRamp(0.22, 0.50, q)).toFixed(3));
+      setVar("sky-lights-c", (1 - skyRamp(0.36, 0.58, q)).toFixed(3));
+      setVar("sky-lights-b", (1 - skyRamp(0.44, 0.66, q)).toFixed(3));
+      setVar("sky-lights-a", (1 - skyRamp(0.50, 0.74, q)).toFixed(3));
+      setVar("sky-lights", (1 - skyRamp(0.40, 0.70, q)).toFixed(3));
+      setVar("sky-clouds", (0.27 * skyRamp(0.56, 0.92, q)).toFixed(3));
+      setVar("sky-birds", (0.78 * skyRamp(0.70, 0.96, q)).toFixed(3));
+      setVar("sky-dusk-water", (0.42 * Math.sin(Math.PI * skyRamp(0.46, 0.88, q))).toFixed(3));
+      setVar("sky-water", (0.42 + 0.30 * themeMix).toFixed(3));
+
+      const sunPt = isReduced() ? orbitPoint(U_REST) : orbitPoint(sunU);
+      const moonPt = isReduced() ? orbitPoint(U_REST) : orbitPoint(moonU);
+
+      moonGlow.style.transform = `translate3d(${(moonPt.x - 82).toFixed(2)}px,${(moonPt.y - 82).toFixed(2)}px,0)`;
+      moonGlow.style.opacity = (0.46 * (1 - skyRamp(0.20, 0.47, q))).toFixed(3);
+
+      const dawnGlowPeak = Math.sin(Math.PI * skyRamp(0.54, 0.92, q));
+      const sunGlowOp = skyRamp(0.54, 0.68, q) * (0.34 + 0.32 * dawnGlowPeak);
+      const sunGlowScale = 1 + 0.18 * dawnGlowPeak;
+      sunGlow.style.setProperty("--sun-glow-inner", "rgba(255, 224, 186, 0.36)");
+      sunGlow.style.setProperty("--sun-glow-mid", "rgba(246, 186, 152, 0.14)");
+      sunGlow.style.transform = `translate3d(${(sunPt.x - 82).toFixed(2)}px,${(sunPt.y - 82).toFixed(2)}px,0) scale(${sunGlowScale.toFixed(3)})`;
+      sunGlow.style.opacity = sunGlowOp.toFixed(3);
+
+      const eastDawnOp = Math.sin(Math.PI * skyRamp(0.32, 0.82, q)) * 0.68;
+      horizonGlow.style.setProperty("--sky-horizon-grad", "radial-gradient(ellipse at 50% 62%, rgba(255, 206, 184, 0.44) 0%, rgba(244, 198, 206, 0.18) 48%, transparent 74%)");
+      horizonGlow.style.transform = `translate3d(${(0.14 * dims.w - 110).toFixed(2)}px,${(dims.horizonY - 68).toFixed(2)}px,0)`;
+      horizonGlow.style.opacity = eastDawnOp.toFixed(3);
+
+      if (moonRefl) {
+        moonRefl.style.transform = `translate3d(${(moonPt.x - 56).toFixed(2)}px,0,0)`;
+        moonRefl.style.opacity = (0.34 * (1 - skyRamp(0.16, 0.45, q))).toFixed(3);
+      }
+      if (sunRefl) {
+        const reflOp = Math.sin(Math.PI * skyRamp(0.55, 0.92, q)) * 0.66;
+        sunRefl.style.color = skyMix("#F3BDA0", "#F4D098", skyRamp(0.62, 0.90, q));
+        sunRefl.style.transform = `translate3d(${(sunPt.x - 56).toFixed(2)}px,0,0)`;
+        sunRefl.style.opacity = reflOp.toFixed(3);
+      }
+
+      if (sunRays) {
+        sunRays.style.transform = `rotate(${(isReduced() ? 0 : (sunU - U_REST) * 24).toFixed(1)}deg)`;
+      }
+      sun.style.transform = `translate3d(${(sunPt.x - 26).toFixed(2)}px,${(sunPt.y - 26).toFixed(2)}px,0)`;
+      moon.style.transform = `translate3d(${(moonPt.x - 26).toFixed(2)}px,${(moonPt.y - 26).toFixed(2)}px,0)`;
+      sun.style.opacity = sunVis.toFixed(3);
+      moon.style.opacity = moonVis.toFixed(3);
+      placeControlAt(state.activeCelestial === "sun" ? sunPt : moonPt);
     }
-    setVar("sky-stars-hi", skyRamp(.42, .72, phase));
-    setVar("sky-stars-lo", skyRamp(.64, .96, phase));
-    setVar("sky-lights", skyRamp(.40, .84, phase));
-    setVar("sky-dusk-water", Math.sin(Math.PI * skyRamp(.18, .66, phase)));
-    setVar("sky-clouds", .27 * (1 - skyRamp(.42, .90, phase)));
-    setVar("sky-birds", .78 * (1 - skyRamp(.18, .50, phase)));
-    setVar("sky-water", .42 + .30 * phase);
-    updateOrbs(phase);
+
+    currentSunU = sunU;
+    currentMoonU = moonU;
+    lastCrossedDark = state.themeProgress >= 0.5;
   }
-  function updateHud(p) {
+
+  function updateHud(dir, q) {
     if (!whisperText) return;
-    if (p < .22) whisperText.textContent = "冬日晴光 · 放開維持白天";
-    else if (p < .50) whisperText.textContent = "暖橘黃昏 · 放開維持白天";
-    else if (p < .78) whisperText.textContent = "藍調暮色 · 放開進入黑夜";
-    else whisperText.textContent = "午夜星空 · 放開進入黑夜";
+    if (dir === "dayToNight") {
+      if (q < 0.24) whisperText.textContent = "冬日午後 · 放開維持白天";
+      else if (q < 0.52) whisperText.textContent = "黃金時刻 · 放開進入夜晚";
+      else if (q < 0.72) whisperText.textContent = "藍調暮色 · 放開進入夜晚";
+      else whisperText.textContent = "月昇星夜 · 放開進入黑夜";
+    } else {
+      if (q < 0.30) whisperText.textContent = "靜夜月沉 · 放開維持黑夜";
+      else if (q < 0.54) whisperText.textContent = "東方晨曦 · 放開切換白天";
+      else if (q < 0.80) whisperText.textContent = "旭日初昇 · 放開切換白天";
+      else whisperText.textContent = "冬日晨光 · 放開切換白天";
+    }
   }
+
   function syncFromState() {
-    if (press || frame) return;
+    if (isDestroyed || press || frame) return;
+    measureScene();
     const isDark = rootEl.dataset.theme === "dark";
-    phase = isDark ? 1 : 0;
-    target = phase;
-    lastSide = isDark;
-    updateOrbs(phase);
+    pendingTargetDark = isDark;
+    customSetStartU = null;
+    lastCrossedDark = isDark;
+    positionAtRest(isDark);
     control.setAttribute("aria-label", isDark ? "目前為深色，切換到淺色模式" : "目前為淺色，切換到深色模式");
     control.classList.toggle("used", used);
     if (whisper && whisperText) {
@@ -1828,11 +2149,19 @@ function initSkyController() {
       whisper.classList.toggle("hidden", used);
     }
   }
-  function stopTween() { cancelAnimationFrame(frame); frame = 0; }
+
+  function stopTween() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    state.isAnimating = false;
+    animMeta = null;
+  }
+
   function stopMomentum() {
     if (momentumId) { cancelAnimationFrame(momentumId); momentumId = 0; }
     strip.classList.remove("grab");
   }
+
   function launchMomentum(vx) {
     stopMomentum();
     if (isReduced() || Math.abs(vx) < 0.08) { strip.classList.remove("grab"); return; }
@@ -1843,7 +2172,7 @@ function initSkyController() {
       last = now;
       const prev = strip.scrollLeft;
       strip.scrollLeft = prev - v * dt;
-      v *= Math.pow(.92, dt / 16);
+      v *= Math.pow(0.92, dt / 16);
       if (Math.abs(v) > 0.025 && Math.abs(strip.scrollLeft - prev) > 0.1) {
         momentumId = requestAnimationFrame(stepGlide);
       } else {
@@ -1853,35 +2182,103 @@ function initSkyController() {
     };
     momentumId = requestAnimationFrame(stepGlide);
   }
-  function animateTo(end) {
+
+  function finishCommitted(targetDark) {
+    customSetStartU = null;
+    pendingTargetDark = targetDark;
+    commitTheme(targetDark ? "dark" : "light", { silent: true });
+    positionAtRest(targetDark);
+  }
+
+  function animateOrbit(dir, fromQ, toQ, duration, targetDark, useLinearBlend) {
     stopTween();
-    target = end;
-    lastSide = end === 1;
-    const start = phase, when = performance.now();
-    const duration = isReduced() ? 0 : Math.round(620 * Math.sqrt(Math.abs(start - end)));
-    function run(now) {
-      const t = duration ? skyClamp((now - when) / duration) : 1;
-      paintPhase(start + (end - start) * (.5 - .5 * Math.cos(Math.PI * t)));
+    pendingTargetDark = targetDark;
+    measureScene();
+    const dur = isReduced() ? 0 : Math.max(0, Math.round(duration));
+    if (dur === 0) {
+      renderSkyFrame(dir, toQ);
+      finishCommitted(targetDark);
+      return;
+    }
+    state.isAnimating = true;
+    animMeta = { dir, fromQ, toQ, targetDark };
+    const when = performance.now();
+    const run = now => {
+      const t = skyClamp((now - when) / dur);
+      const sine = 0.5 - 0.5 * Math.cos(Math.PI * t);
+      const eased = useLinearBlend ? (0.28 * t + 0.72 * sine) : sine;
+      const q = fromQ + (toQ - fromQ) * eased;
+      renderSkyFrame(dir, q);
       if (t < 1) {
         frame = requestAnimationFrame(run);
       } else {
         frame = 0;
-        commitTheme(end === 1 ? "dark" : "light", { silent: true });
+        state.isAnimating = false;
+        animMeta = null;
+        finishCommitted(targetDark);
+      }
+    };
+    frame = requestAnimationFrame(run);
+  }
+
+  function requestThemeToggle(targetDark) {
+    const desiredDir = targetDark ? "dayToNight" : "nightToDay";
+    pendingTargetDark = targetDark;
+
+    if (!state.isAnimating && !state.isDragging) {
+      const curDark = rootEl.dataset.theme === "dark";
+      if (targetDark === curDark) return;
+      customSetStartU = null;
+      animateOrbit(desiredDir, 0, 1, FULL_DURATION, targetDark, true);
+      return;
+    }
+
+    if (state.isAnimating) {
+      const curDir = state.transitionDirection;
+      const curQ = state.orbitProgress;
+      if (curDir === desiredDir) {
+        // Already moving in desiredDir (either advancing to 1 or reverting toward 0): ensure we complete forward
+        if (animMeta && animMeta.toQ === 1) return;
+        const rem = Math.max(360, Math.round(FULL_DURATION * (1 - curQ)));
+        animateOrbit(desiredDir, curQ, 1, rem, targetDark, false);
+        return;
+      }
+
+      // Opposing toggle requested mid-flight: preserve physical east-to-west motion
+      if ((curDir === "dayToNight" && curQ < 0.62) || (curDir === "nightToDay" && curQ < 0.48)) {
+        // Outgoing orb has not been replaced yet -> smoothly glide back to rest in same direction
+        const revertDur = Math.max(340, Math.round(740 * curQ));
+        animateOrbit(curDir, curQ, 0, revertDur, targetDark, false);
+      } else {
+        // New orb already emerged from East -> continue that emerging orb RIGHTWARD across the sky!
+        const emergingU = curDir === "dayToNight" ? currentMoonU : currentSunU;
+        customSetStartU = Math.max(0.05, Math.min(U_REST, emergingU));
+        animateOrbit(desiredDir, 0, 1, FULL_DURATION, targetDark, true);
       }
     }
-    run(when);
   }
 
   function onPtrDown(e) {
     if (!e.isPrimary || e.button !== 0 || press) return;
-    stopTween(); stopMomentum(); suppressUntil = -1;
-    lastSide = phase >= .5;
+    stopMomentum();
+    suppressUntil = -1;
+    measureScene();
+    const curDark = state.themeProgress >= 0.5;
+    lastCrossedDark = curDark;
     press = {
-      id: e.pointerId, x: e.clientX, y: e.clientY, base: phase, original: target,
-      offset: strip.scrollLeft, axis: null, hist: [{ x: e.clientX, t: performance.now() }]
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      startDark: curDark,
+      offset: strip.scrollLeft,
+      axis: null,
+      dragDir: null,
+      baseQ: 0,
+      hist: [{ x: e.clientX, t: performance.now() }]
     };
     try { control.setPointerCapture(e.pointerId); } catch (_) {}
   }
+
   function onPtrMove(e) {
     if (!press || press.id !== e.pointerId) return;
     const dx = e.clientX - press.x, dy = e.clientY - press.y;
@@ -1891,10 +2288,22 @@ function initSkyController() {
       if (press.axis === "x") {
         strip.classList.add("grab");
       } else {
+        if (state.isAnimating) {
+          press.dragDir = state.transitionDirection;
+          press.baseQ = state.orbitProgress;
+          press.startDark = press.dragDir === "dayToNight" ? false : true;
+          stopTween();
+        } else {
+          press.dragDir = press.startDark ? "nightToDay" : "dayToNight";
+          press.baseQ = 0;
+          customSetStartU = null;
+        }
+        state.isDragging = true;
         sceneEl.classList.add("dragging");
         if (whisper) whisper.classList.remove("hidden");
       }
     }
+
     if (press.axis === "x") {
       const now = performance.now();
       strip.scrollLeft = press.offset - dx;
@@ -1902,11 +2311,17 @@ function initSkyController() {
       if (press.hist.length > 5) press.hist.shift();
       return;
     }
-    paintPhase(press.base + dy / 104);
-    updateHud(phase);
-    const side = phase >= .5;
-    if (side !== lastSide) {
-      lastSide = side;
+
+    // Recompute drag progress; downward drag advances day->night, upward drag advances night->day
+    const deltaQ = press.dragDir === "dayToNight" ? (dy / DRAG_SPAN) : (-dy / DRAG_SPAN);
+    const q = skyClamp(press.baseQ + deltaQ);
+    const prevCross = lastCrossedDark;
+    renderSkyFrame(press.dragDir, q);
+    updateHud(press.dragDir, q);
+
+    const nowDark = state.themeProgress >= 0.5;
+    if (nowDark !== prevCross) {
+      lastCrossedDark = nowDark;
       if (!isReduced()) {
         sceneEl.classList.remove("detent");
         void sceneEl.offsetWidth;
@@ -1917,13 +2332,17 @@ function initSkyController() {
       if (navigator.vibrate) { try { navigator.vibrate(8); } catch (_) {} }
     }
   }
+
   function onPtrEnd(e, cancelled) {
     if (!press || press.id !== e.pointerId) return;
     if (!cancelled) onPtrMove(e);
-    const p = press; press = null;
+    const p = press;
+    press = null;
+    state.isDragging = false;
     sceneEl.classList.remove("dragging");
     try { if (control.hasPointerCapture(e.pointerId)) control.releasePointerCapture(e.pointerId); } catch (_) {}
     suppressUntil = performance.now() + 600;
+
     if (p.axis === "x") {
       let vx = 0;
       if (!cancelled && p.hist.length >= 2) {
@@ -1931,29 +2350,52 @@ function initSkyController() {
         if (dt > 0 && dt < 160) vx = (b.x - a.x) / dt;
       }
       launchMomentum(vx);
-      if (phase !== p.original) animateTo(p.original);
-      else syncFromState();
       return;
     }
+
     strip.classList.remove("grab");
-    if (cancelled) { animateTo(p.original); return; }
+    if (cancelled) {
+      if (p.axis === "y" && p.dragDir) {
+        const curQ = state.orbitProgress;
+        animateOrbit(p.dragDir, curQ, 0, Math.max(280, Math.round(680 * curQ)), p.startDark, false);
+      }
+      return;
+    }
+
     markUsed();
-    if (!p.axis) animateTo(1 - p.original);
-    else animateTo(phase >= .5 ? 1 : 0);
+    if (!p.axis) {
+      const nextDark = state.isAnimating ? !pendingTargetDark : (rootEl.dataset.theme !== "dark");
+      requestThemeToggle(nextDark);
+      return;
+    }
+
+    const dir = p.dragDir;
+    const curQ = state.orbitProgress;
+    const thresholdReached = curQ >= 0.50;
+    const goalDark = dir === "dayToNight" ? thresholdReached : !thresholdReached;
+    if (thresholdReached) {
+      const remDur = Math.max(380, Math.round(FULL_DURATION * (1 - curQ)));
+      animateOrbit(dir, curQ, 1, remDur, goalDark, false);
+    } else {
+      const revDur = Math.max(300, Math.round(680 * curQ));
+      animateOrbit(dir, curQ, 0, revDur, goalDark, false);
+    }
   }
+
   const onUp = e => onPtrEnd(e, false);
   const onCancel = e => onPtrEnd(e, true);
   const onClick = e => {
     if (!press && (e.detail === 0 || performance.now() > suppressUntil)) {
       markUsed();
-      animateTo(1 - target);
+      const nextDark = state.isAnimating ? !pendingTargetDark : (rootEl.dataset.theme !== "dark");
+      requestThemeToggle(nextDark);
     }
   };
   const onKeyDown = e => {
     if (!press && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
       e.preventDefault();
       markUsed();
-      animateTo(e.key === "ArrowDown" ? 1 : 0);
+      requestThemeToggle(e.key === "ArrowDown");
     }
   };
   const onStripDown = e => {
@@ -1992,6 +2434,18 @@ function initSkyController() {
     if (blockClick && e.detail > 0) { e.preventDefault(); e.stopPropagation(); blockClick = false; }
   };
 
+  let ro = null;
+  const onSceneResize = () => {
+    measureScene();
+    if (!press && !frame) positionAtRest(rootEl.dataset.theme === "dark");
+  };
+  if (typeof ResizeObserver === "function") {
+    ro = new ResizeObserver(onSceneResize);
+    ro.observe(sceneEl);
+  } else {
+    window.addEventListener("resize", onSceneResize, { passive: true });
+  }
+
   control.addEventListener("pointerdown", onPtrDown);
   control.addEventListener("pointermove", onPtrMove);
   control.addEventListener("pointerup", onUp);
@@ -2008,10 +2462,20 @@ function initSkyController() {
   syncFromState();
   skyCtrl = {
     syncFromState,
+    getState: () => ({ ...state, pendingTargetDark, sunU: currentSunU, moonU: currentMoonU }),
     destroy() {
-      stopTween(); stopMomentum(); clearTimeout(detentTimer);
-      press = null; mouse = null;
+      isDestroyed = true;
+      const wasAnimating = state.isAnimating;
+      const goalDark = pendingTargetDark;
+      stopTween();
+      stopMomentum();
+      clearTimeout(detentTimer);
+      press = null;
+      mouse = null;
+      state.isDragging = false;
       sceneEl.classList.remove("dragging", "detent");
+      if (ro) ro.disconnect();
+      else window.removeEventListener("resize", onSceneResize);
       control.removeEventListener("pointerdown", onPtrDown);
       control.removeEventListener("pointermove", onPtrMove);
       control.removeEventListener("pointerup", onUp);
@@ -2024,6 +2488,8 @@ function initSkyController() {
       window.removeEventListener("pointermove", onWinMove);
       window.removeEventListener("pointerup", onWinUp);
       window.removeEventListener("pointercancel", onWinUp);
+      clearSkyPreviewStyles();
+      if (wasAnimating) commitTheme(goalDark ? "dark" : "light", { silent: true });
     }
   };
 }
@@ -3705,10 +4171,10 @@ document.querySelectorAll("#tabbar .tab").forEach(t => t.addEventListener("click
 /* ===== init ===== */
 let swReady = false;
 if ("caches" in window) {
-  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v67").forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v68").forEach(k => caches.delete(k))).catch(() => {});
 }
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
-  navigator.serviceWorker.register("sw.js?v=67").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=68").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
 }
 window.addEventListener("online", updateOfflineNote);
 window.addEventListener("offline", updateOfflineNote);

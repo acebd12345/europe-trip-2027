@@ -93,7 +93,7 @@
     appEl.style.display = "";
     tabEl.style.display = "";
     const s = document.createElement("script");
-    s.src = "app.js?v=67";
+    s.src = "app.js?v=68";
     document.body.appendChild(s);
 
     if (g) {
