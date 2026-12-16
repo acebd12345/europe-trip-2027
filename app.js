@@ -2225,9 +2225,9 @@ document.addEventListener("touchend", e => {
 }, { passive: true });
 
 /* ===== ORDERS ===== */
-let ordersTab = "fl"; // "fl" | "ho" | "ce" | "rs"
+let ordersTab = "fl"; // "fl" | "ho" | "rs"
 window.setOrdersTab = t => {
-  ordersTab = t;
+  ordersTab = t === "ce" ? "ho" : t;
   renderOrders();
   window.scrollTo({ top: 0 });
 };
@@ -2274,7 +2274,7 @@ function renderOrders() {
       </article>`;
     }).join("");
   } else if (ordersTab === "ho") {
-    panelHtml = DATA.hotels.map((h, i) => `
+    const westCards = DATA.hotels.map((h, i) => `
       <article class="eu-ord-hotel">
         <div class="eu-ho-top">
           <img class="eu-ho-thumb" src="assets/img/${esc(h.img)}" alt="${esc(h.name)}" onerror="this.remove()">
@@ -2302,7 +2302,6 @@ function renderOrders() {
         </div>
         ${hotelMartsHTML(h, false)}
       </article>`).join("");
-  } else if (ordersTab === "ce") {
     const ceStayRows = (ce.budget || []).map(b => `
       <div class="eu-ce-stay-row ${b.isTotal ? "total" : ""}">
         <div class="eu-ce-stay-top">
@@ -2314,8 +2313,10 @@ function renderOrders() {
           <span>${esc(b.maxNight)}${b.maxTotal ? " · " + esc(b.maxTotal) : ""}</span>
         </div>
       </div>`).join("");
-    const ceHotelCards = (ce.hotelsDraft || []).map(h => `
-      <article class="eu-ord-hotel" style="margin-top:12px">
+    const ceOrder = { vie: 0, szg: 1, bud: 2, prg: 3 };
+    const sortedCeHotels = [...(ce.hotelsDraft || [])].sort((a, b) => (ceOrder[a.cityClass] ?? 9) - (ceOrder[b.cityClass] ?? 9));
+    const ceHotelCards = sortedCeHotels.map(h => `
+      <article class="eu-ord-hotel">
         <div class="eu-ho-top">
           <div class="eu-ho-main">
             <div class="eu-ho-badges">
@@ -2343,7 +2344,10 @@ function renderOrders() {
     const ceSrcLinks = (ce.sources || []).map(s => `
       <a class="eu-ce-link" target="_blank" rel="noopener" href="${esc(s.url)}">${esc(s.name)} ↗</a>`).join("");
     panelHtml = `
-      <article class="eu-ce-card" id="sec-ce">
+      <div class="eu-ho-sec" id="sec-ho"><span>4 人英西法 · 3 間 14 晚</span><small>01/30 — 02/13</small></div>
+      ${westCards}
+      <div class="eu-ho-sec" id="sec-ce"><span>2 人中歐續行 · 4 間 17 晚＋1 晚夜車</span><small>02/13 — 03/03</small></div>
+      <article class="eu-ce-card">
         <div class="eu-ord-top">
           <span class="eu-ord-seg">2 人中歐續行 · 18 晚</span>
           <span class="eu-st-ok">18 晚已全數預訂</span>
@@ -2393,15 +2397,14 @@ function renderOrders() {
 
   const fswHtml = renderFloatSwitch("orders", [
     { label: "機票高鐵", active: ordersTab === "fl", onclick: "setOrdersTab('fl')", icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>` },
-    { label: "已訂公寓", active: ordersTab === "ho", onclick: "setOrdersTab('ho')", icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z"/></svg>` },
-    { label: "中歐已訂", active: ordersTab === "ce", onclick: "setOrdersTab('ce')", icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/></svg>` },
+    { label: "住宿", active: ordersTab === "ho", onclick: "setOrdersTab('ho')", icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z"/></svg>` },
     { label: "門票預約", active: ordersTab === "rs", onclick: "setOrdersTab('rs')", icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/></svg>` }
   ]);
 
   $("#page-orders").innerHTML = `
     <div class="eu-ord-head">
       <h1>車票與住宿</h1>
-      <span class="eu-ord-meta">${DATA.flights.length} 航段 · 7 飯店 · 18 晚中歐</span>
+      <span class="eu-ord-meta">${DATA.flights.length} 航段 · 7 間住宿＋夜車</span>
     </div>
     <div class="eu-ord-panel">${panelHtml}</div>
     ${fswHtml}`;
@@ -3657,7 +3660,7 @@ function go(tab, arg, fromHistory = false) {
   }
   if (tab === "plan" && typeof arg === "number") setActiveSelIdx(arg);
   if (tab === "orders" && typeof arg === "string") {
-    const map = { "sec-fl": "fl", "sec-ho": "ho", "sec-ce": "ce", "sec-rs": "rs", fl: "fl", ho: "ho", ce: "ce", rs: "rs" };
+    const map = { "sec-fl": "fl", "sec-ho": "ho", "sec-ce": "ho", "sec-rs": "rs", fl: "fl", ho: "ho", ce: "ho", rs: "rs" };
     if (map[arg]) ordersTab = map[arg];
   }
   if (tab === "list" && typeof arg === "number") listMode = arg;
@@ -3671,7 +3674,7 @@ function go(tab, arg, fromHistory = false) {
   if (arg === undefined && tab !== "orders" && pageDetails[tab]) {
     document.querySelectorAll("#page-" + tab + " details").forEach((el, i) => { el.open = !!pageDetails[tab][i]; });
   }
-  if (typeof arg === "string" && arg !== "sec-ce" && document.getElementById(arg)) {
+  if (typeof arg === "string" && document.getElementById(arg)) {
     document.getElementById(arg).scrollIntoView({ block: "start" });
   } else {
     window.scrollTo({ top: arg === undefined ? (pageScroll[tab] || 0) : 0 });
@@ -3690,10 +3693,10 @@ document.querySelectorAll("#tabbar .tab").forEach(t => t.addEventListener("click
 /* ===== init ===== */
 let swReady = false;
 if ("caches" in window) {
-  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v58").forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v59").forEach(k => caches.delete(k))).catch(() => {});
 }
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
-  navigator.serviceWorker.register("sw.js?v=58").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=59").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
 }
 window.addEventListener("online", updateOfflineNote);
 window.addEventListener("offline", updateOfflineNote);
