@@ -1136,7 +1136,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visibl
   font-size: 11.5px; font-weight: 800; color: var(--ink-faint); letter-spacing: .04em;
 }
 .fs-chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 20px 10px; flex: 0 0 auto; scrollbar-width: none; }
-.fs-chips.sub-chips .chip { min-height: 34px; font-size: 12.5px; padding: 0 12px; background: #FFFBF5; }
+.fs-chips.sub-chips .chip { min-height: 34px; font-size: 12.5px; padding: 0 12px; }
+.fs-chips.sub-chips .chip:not(.on) { background: #FFFBF5; }
 .fs-catchips { padding-top: 0; padding-bottom: 10px; }
 .fs-chips::-webkit-scrollbar { display: none; }
 .fs-seg { margin: 0 20px 12px; }

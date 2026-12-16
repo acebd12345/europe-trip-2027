@@ -4200,7 +4200,8 @@ time,
   border-color: var(--line);
   color: var(--ink-soft);
 }
-[data-theme="dark"] .fs-chips .chip.on {
+[data-theme="dark"] .fs-chips .chip.on,
+[data-theme="dark"] .fs-chips.sub-chips .chip.on {
   background: var(--navy-fill);
   border-color: rgba(229, 198, 141, 0.3);
   color: #FFFFFF;
