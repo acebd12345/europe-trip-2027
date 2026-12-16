@@ -1769,7 +1769,9 @@ function initSkyController() {
   }
   function updateOrbs(p) {
     const fall = skyRamp(.02, .52, p), rise = skyRamp(.48, .98, p);
-    const dist = isReduced() ? 0 : Math.max(38, (sceneEl.clientWidth || 390) * .205);
+    const skyEl = sceneEl.querySelector(".eu-sky-city svg");
+    const skyH = (skyEl && skyEl.clientHeight) || 68;
+    const dist = isReduced() ? 0 : Math.max(36, Math.round(skyH * 0.92));
     const arcX = isReduced() ? 0 : -7 * Math.sin(Math.PI * fall);
     sun.style.transform = `translate(${arcX.toFixed(2)}px,${(dist * fall).toFixed(2)}px) rotate(${isReduced() ? 0 : (fall * 34).toFixed(1)}deg)`;
     moon.style.transform = `translateY(${(dist * (1 - rise)).toFixed(2)}px)`;
@@ -3688,10 +3690,10 @@ document.querySelectorAll("#tabbar .tab").forEach(t => t.addEventListener("click
 /* ===== init ===== */
 let swReady = false;
 if ("caches" in window) {
-  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v57").forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v58").forEach(k => caches.delete(k))).catch(() => {});
 }
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
-  navigator.serviceWorker.register("sw.js?v=57").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=58").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
 }
 window.addEventListener("online", updateOfflineNote);
 window.addEventListener("offline", updateOfflineNote);

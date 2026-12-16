@@ -2175,8 +2175,9 @@ time,
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  --w: clamp(56px, 15.5vw, 70px);
   --sky-above: 48px;
-  --sky-art: clamp(82px, 24vw, 110px);
+  --sky-art: calc(var(--w) * 1.12);
   --sky-edge: calc(var(--sky-above) + var(--sky-art));
 }
 .eu-sky-backdrop {
@@ -2224,7 +2225,7 @@ time,
   width: 52px;
   height: 52px;
   left: 26.25%;
-  top: 46px;
+  top: 40px;
   transform: translate(-50%, -50%);
   border-radius: 50%;
 }
@@ -2300,7 +2301,7 @@ time,
 
 .eu-sky-whisper {
   position: absolute;
-  top: 30px;
+  top: 28px;
   right: 18px;
   z-index: 3;
   pointer-events: none;
@@ -2343,7 +2344,7 @@ time,
 }
 @media (max-width: 350px) {
   .eu-sky-whisper {
-    top: 29px;
+    top: 27px;
     right: 12px;
     font-size: 10.5px;
     padding: 3px 7px;
@@ -2361,7 +2362,6 @@ time,
   border-bottom: 0;
   backdrop-filter: none;
   display: block;
-  --w: clamp(54px, 15vw, 68px);
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
