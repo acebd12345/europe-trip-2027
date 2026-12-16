@@ -73,27 +73,36 @@
   }
 
   async function decrypt(password) {
-    const E = window.ENC;
+    const raw = window.ENC;
+    const slots = raw && Array.isArray(raw.slots) ? raw.slots : [raw];
     const enc = new TextEncoder();
     const base = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
-    const key = await crypto.subtle.deriveKey(
-      { name: "PBKDF2", salt: b64(E.salt), iterations: E.iter, hash: "SHA-256" },
-      base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]
-    );
-    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(E.iv) }, key, b64(E.ct));
-    return JSON.parse(new TextDecoder().decode(pt));
+    for (let i = 0; i < slots.length; i++) {
+      const E = slots[i];
+      if (!E || !E.salt || !E.iv || !E.ct) continue;
+      try {
+        const key = await crypto.subtle.deriveKey(
+          { name: "PBKDF2", salt: b64(E.salt), iterations: E.iter, hash: "SHA-256" },
+          base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]
+        );
+        const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(E.iv) }, key, b64(E.ct));
+        return JSON.parse(new TextDecoder().decode(pt));
+      } catch (_) {}
+    }
+    throw new Error("Invalid password");
   }
 
   function boot(payload) {
     window.DATA = payload.DATA;
-    window.SHEET_ID = payload.SHEET_ID;
+    window.SHEET_ID = payload.SHEET_ID || "";
+    window.TRIP_ACCESS = payload.ACCESS || (payload.DATA && payload.DATA.guestMode ? "guest" : "full");
     const g = document.getElementById("gate");
     const appEl = document.getElementById("app");
     const tabEl = document.getElementById("tabbar");
     appEl.style.display = "";
     tabEl.style.display = "";
     const s = document.createElement("script");
-    s.src = "app.js?v=69";
+    s.src = "app.js?v=70";
     document.body.appendChild(s);
 
     if (g) {
@@ -204,7 +213,7 @@
   }
 
   window.forgetDevice = function () {
-    try { localStorage.removeItem(LS_KEY); } catch (e) {}
+    try { localStorage.removeItem(LS_KEY); localStorage.removeItem("trip_pw"); } catch (e) {}
     location.reload();
   };
 

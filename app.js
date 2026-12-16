@@ -1,6 +1,7 @@
 /* ===== helpers ===== */
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const isGuestMode = () => !!(window.TRIP_ACCESS === "guest" || (typeof DATA !== "undefined" && DATA && DATA.guestMode));
 
 /* ===== 深淺色主題管理（預設跟隨系統 + 手動切換）===== */
 const THEME_KEY = "eu_theme";
@@ -229,7 +230,7 @@ function eventIcon(title) {
   const t = String(title || "");
   if (/飛機|起飛|航班|CX|VY|BR088|搭機|返抵|機場|PRG|BUD/.test(t)) return ICO.plane;
   if (/TGV|高鐵|火車|Thameslink|RER|地鐵|Railjet|ÖBB|ČD|電車|100E|巴士|渡船/.test(t)) return ICO.train;
-  if (/入住|退房|休息|打包|寄放行李|Native|MH Apartments|Edgar|補眠|公寓/.test(t)) return ICO.bed;
+  if (/入住|退房|休息|打包|寄放行李|補眠|公寓|住宿/.test(t)) return ICO.bed;
   if (/溫泉|浴場/.test(t)) return ICO.spa;
   if (/迪士尼|Disneyland|夜間秀/.test(t)) return ICO.castle;
   if (/咖啡|早午餐|四隻貓|花神|吉拿棒|早餐|紐約咖啡|羅浮|帝國/.test(t)) return ICO.coffee;
@@ -318,9 +319,9 @@ function dayStatuses(day) {
 /* ===== HOME ===== */
 function hotelForNight(date) {
   if (date < "2027-01-30" || date >= "2027-02-13") return null;
-  if (date <= "2027-02-02") return DATA.hotels[0]; // 倫敦 Native Kings Wardrobe (4晚)
-  if (date <= "2027-02-07") return DATA.hotels[1]; // 巴塞隆納 MH Apartments Urban (5晚)
-  return DATA.hotels[2];                           // 巴黎 Edgar Suites - Église (5晚)
+  if (date <= "2027-02-02") return DATA.hotels[0]; // 倫敦 (4晚)
+  if (date <= "2027-02-07") return DATA.hotels[1]; // 巴塞隆納 (5晚)
+  return DATA.hotels[2];                           // 巴黎 (5晚)
 }
 
 function hotelMartsHTML(h, openDefault = false) {
@@ -351,13 +352,15 @@ function hotelMartsHTML(h, openDefault = false) {
 
 function hotelBlockHTML(h, opts = {}) {
   const i = DATA.hotels.indexOf(h);
+  const guest = isGuestMode();
+  const label = opts.label || (guest ? "住宿區域參考" : "今晚住宿");
   return `<div class="hotelblock${opts.flat ? " flat" : ""}">
-    <div class="hb-label">${esc(opts.label || "今晚住宿")}</div>
+    <div class="hb-label">${esc(label)}</div>
     <div class="hb-name">${esc(h.name)}</div>
-    <div class="hb-addr">${esc(h.addrZh)}<br><span class="hb-en">${ICO.pin} ${esc(h.addrEn)}</span></div>
+    <div class="hb-addr">${esc(h.addrZh)}${h.addrEn ? `<br><span class="hb-en">${ICO.pin} ${esc(h.addrEn)}</span>` : ""}</div>
     <div class="btnrow">
-      <button class="abtn primary" onclick="copyAddr(${i})">${ICO.copy} <span>複製外文地址</span></button>
-      <a class="abtn" target="_blank" rel="noopener" href="${mapUrl(h.mapq)}">${ICO.map} <span>Google 導航</span></a>
+      ${(!guest && h.addrEn) ? `<button class="abtn primary" onclick="copyAddr(${i})">${ICO.copy} <span>複製外文地址</span></button>` : ""}
+      <a class="abtn${guest ? " primary" : ""}" target="_blank" rel="noopener" href="${mapUrl(h.mapq)}">${ICO.map} <span>${guest ? "查看區域地圖" : "Google 導航"}</span></a>
     </div>
     ${hotelMartsHTML(h, false)}
   </div>`;
@@ -594,7 +597,12 @@ function renderHome() {
       </section>`;
   }
 
+  const guestBarHtml = isGuestMode()
+    ? `<div class="eu-guest-bar" role="status"><span>訪客模式 · 已隱藏個資、確切住宿與實付金額</span><button type="button" onclick="forgetDevice()">切換密碼</button></div>`
+    : "";
+
   $("#page-home").innerHTML = `
+    ${guestBarHtml}
     ${statusHtml}
     <div class="eu-intro">
       <div>
@@ -1565,22 +1573,27 @@ window.selectActiveDay = i => {
 
 function ceStayDraftHTML(day) {
   if (!day || day.label === "D34" || day.cityClass === "tpe") return "";
+  const guest = isGuestMode();
   if (day.cityClass === "night") {
+    const enFl = (DATA.flights || []).find(f => /EN\s*10476/i.test(f.no));
+    const bagText = (enFl && enFl.baggage) || "Sleeper Double Deluxe（私人淋浴＋馬桶＋早餐）";
+    const statusBadge = !guest && enFl && enFl.status ? `<span class="badge gold">${esc(enFl.status)}</span>` : "";
+    const noteText = (enFl && enFl.note) || "由 Budapest-Nyugati pu 西站發車，08:23 直達布拉格中央車站。";
     return `
     <div class="hotelblock flat ce-draft">
-      <div class="hb-label">今晚住宿 / 移動 · 已購票臥鋪夜車</div>
+      <div class="hb-label">${guest ? "今晚移動 · 跨國臥鋪夜車" : "今晚住宿 / 移動 · 已購票臥鋪夜車"}</div>
       <div class="hb-name">EN 10476 &quot;Metropol&quot; 豪華雙人獨立衛浴包廂</div>
       <div class="ce-draft-meta">
         <span class="badge night">02/25 19:30 → 02/26 08:23</span>
-        <span class="badge gold">已購票 4,930 CZK（約 NT$7,000）</span>
-        <span class="badge">車廂 364 · 床位 32, 36</span>
+        ${statusBadge}
+        <span class="badge">${esc(bagText)}</span>
       </div>
-      <div class="hb-addr">ČD 訂單號 208461 486 00｜由 Budapest-Nyugati pu 西站發車（7Seasons 搭 M3 兩站直達），直達 Praha hl.n.<br><span class="hb-en">${ICO.pin} Budapest-Nyugati pu → Praha hlavní nádraží (Sleeper Double Deluxe)</span></div>
+      <div class="hb-addr">${esc(noteText)}<br><span class="hb-en">${ICO.pin} Budapest-Nyugati pu → Praha hlavní nádraží (Sleeper Double Deluxe)</span></div>
       <div class="ce-draft-rules">Sleeper Double Deluxe 兩人獨立包廂（含私人淋浴＋馬桶＋隔早免費早餐）。憑手機 PDF 電子車票與護照上車，進包廂扣上內門鎖。</div>
       <div class="btnrow">
         <a class="abtn primary" target="_blank" rel="noopener" href="${mapUrl("Budapest-Nyugati Station")}">${ICO.map} <span>Nyugati 西站位置</span></a>
         <a class="abtn" target="_blank" rel="noopener" href="https://www.cd.cz/en/nase-vlaky/nocni-vlaky/wlabmz826/-27543/"><span>360° 包廂實景 ↗</span></a>
-        <button class="abtn" type="button" onclick="go('orders','sec-ce')"><span>查看中歐夜車明細</span></button>
+        <button class="abtn" type="button" onclick="go('orders','sec-ce')"><span>${guest ? "查看夜車時刻" : "查看中歐夜車明細"}</span></button>
       </div>
     </div>`;
   }
@@ -1591,22 +1604,26 @@ function ceStayDraftHTML(day) {
   const isBooked = !!(h.status && /已/.test(h.status));
   const stayLabel = day.label === "D33"
     ? "布拉格退房與返程提醒"
-    : (isBooked ? "已確認住宿 · " : "建議住區與預算參考 · ") + esc(cleanUiText(day.stay || h.city));
+    : guest
+      ? ("住宿區域參考 · " + esc(h.city))
+      : ((isBooked ? "已確認住宿 · " : "建議住區與預算參考 · ") + esc(cleanUiText(day.stay || h.city)));
+  const priceTag = h.idealTotal || h.idealNight;
+  const noteTag = h.cancelNote || (!guest ? h.status : "");
   return `
     <div class="hotelblock flat ce-draft">
       <div class="hb-label">${stayLabel}</div>
       <div class="hb-name">${esc(h.name || (h.city + "｜" + h.zone))}</div>
       <div class="ce-draft-meta">
         <span class="badge ${h.cityClass}">${esc(h.nights)} · ${esc(h.dates)}</span>
-        <span class="badge gold">${esc(h.idealTotal || h.idealNight)}</span>
-        <span class="badge">${esc(h.cancelNote || h.status || "")}</span>
+        ${priceTag ? `<span class="badge gold">${esc(priceTag)}</span>` : ""}
+        ${noteTag ? `<span class="badge">${esc(noteTag)}</span>` : ""}
       </div>
-      <div class="hb-addr">${esc(h.addrZh)}<br><span class="hb-en">${ICO.pin} ${esc(h.addrEn)}</span></div>
+      <div class="hb-addr">${esc(h.addrZh)}${h.addrEn ? `<br><span class="hb-en">${ICO.pin} ${esc(h.addrEn)}</span>` : ""}</div>
       <div class="ce-draft-rules">${esc(h.rules)}</div>
       <div class="btnrow">
-        <button class="abtn primary" type="button" data-place="${esc(h.addrEn)}">${ICO.copy} <span>複製外文地址</span></button>
-        <a class="abtn" target="_blank" rel="noopener" href="${mapUrl(h.mapq)}">${ICO.map} <span>Google 導航</span></a>
-        <button class="abtn" type="button" onclick="go('orders','sec-ce')"><span>查看中歐訂單</span></button>
+        ${(!guest && h.addrEn) ? `<button class="abtn primary" type="button" data-place="${esc(h.addrEn)}">${ICO.copy} <span>複製外文地址</span></button>` : ""}
+        <a class="abtn${guest ? " primary" : ""}" target="_blank" rel="noopener" href="${mapUrl(h.mapq)}">${ICO.map} <span>${guest ? "查看區域地圖" : "Google 導航"}</span></a>
+        <button class="abtn" type="button" onclick="go('orders','sec-ce')"><span>${guest ? "查看中歐區域" : "查看中歐訂單"}</span></button>
       </div>
       ${hotelMartsHTML(h, false)}
     </div>`;
@@ -2712,19 +2729,21 @@ window.setOrdersTab = t => {
 
 function renderOrders() {
   const ce = DATA.centralEurope || {};
+  const guest = isGuestMode();
   let panelHtml = "";
 
   if (ordersTab === "fl") {
     panelHtml = DATA.flights.map((f, i) => {
-      const pnr = store.get(f.pnrKey, "");
+      const pnr = !guest && f.pnrKey ? store.get(f.pnrKey, "") : "";
       const isTrain = f.no.includes("TGV") || f.no.includes("EN ");
       const isConfirmed = /已/.test(f.status || "");
-      const statusText = isConfirmed ? f.status : "待預訂";
+      const statusText = f.status || (isConfirmed ? "已確認" : "待預訂");
+      const statusCls = isConfirmed ? "eu-st-ok" : (/規劃|行程/.test(statusText) ? "eu-st-opt" : "eu-st-tbd");
       return `
       <article class="eu-ord-ticket">
         <div class="eu-ord-top">
           <span class="eu-ord-seg">${esc(f.seg || (isTrain ? "跨國鐵路" : "航班"))}</span>
-          <span class="${isConfirmed ? "eu-st-ok" : "eu-st-tbd"}">${esc(statusText)}</span>
+          <span class="${statusCls}">${esc(statusText)}</span>
         </div>
         <div class="eu-ord-title">
           <div class="eu-ord-name"><b>${esc(f.no)}</b> · ${esc(f.airline)}</div>
@@ -2745,17 +2764,17 @@ function renderOrders() {
         </div>
         ${f.baggage ? `<div class="eu-ord-bag">${esc(f.baggage)}</div>` : ""}
         <div class="eu-ord-note">${esc(f.note)}</div>
-        <div class="eu-pnr-row">
+        ${(!guest && f.pnrKey) ? `<div class="eu-pnr-row">
           <label for="pnr-${i}">訂位代碼</label>
           <input id="pnr-${i}" value="${esc(pnr)}" placeholder="輸入代碼（僅存本機）" maxlength="12" onchange="savePnr('${esc(f.pnrKey)}', this.value)">
-        </div>
+        </div>` : ""}
       </article>`;
     }).join("");
   } else if (ordersTab === "ho") {
     const westCards = DATA.hotels.map((h, i) => `
       <article class="eu-ord-hotel">
         <div class="eu-ho-top">
-          <img class="eu-ho-thumb" src="assets/img/${esc(h.img)}" alt="${esc(h.name)}" onerror="this.remove()">
+          ${(!guest && h.img) ? `<img class="eu-ho-thumb" src="assets/img/${esc(h.img)}" alt="${esc(h.name)}" onerror="this.remove()">` : ""}
           <div class="eu-ho-main">
             <div class="eu-ho-badges">
               <span class="badge ${h.cityClass}">${esc(h.city)}</span>
@@ -2764,19 +2783,19 @@ function renderOrders() {
             <h2 class="eu-ho-name">${esc(h.name)}</h2>
             <div class="eu-ho-meta">
               <div>${esc(h.dates)} · ${esc(h.nights)}</div>
-              <div>${esc(h.price)}</div>
+              ${h.price ? `<div>${esc(h.price)}</div>` : ""}
               ${h.perPerson ? `<div>分攤：${esc(h.perPerson)}</div>` : ""}
             </div>
           </div>
         </div>
         <div class="eu-ho-addr">
           <div>${esc(h.addrZh)}</div>
-          <div class="eu-ho-en">${esc(h.addrEn)}</div>
+          ${h.addrEn ? `<div class="eu-ho-en">${esc(h.addrEn)}</div>` : ""}
         </div>
         <div class="eu-ho-tips">${esc(h.tips)}</div>
         <div class="btnrow">
-          <button type="button" class="abtn primary" onclick="copyAddr(${i})"><span>複製外文地址</span></button>
-          <a class="abtn" target="_blank" rel="noopener" href="${mapUrl(h.mapq)}"><span>Google 導航</span></a>
+          ${(!guest && h.addrEn) ? `<button type="button" class="abtn primary" onclick="copyAddr(${i})"><span>複製外文地址</span></button>` : ""}
+          <a class="abtn${guest ? " primary" : ""}" target="_blank" rel="noopener" href="${mapUrl(h.mapq)}"><span>${guest ? "查看區域地圖" : "Google 導航"}</span></a>
         </div>
         ${hotelMartsHTML(h, false)}
       </article>`).join("");
@@ -2793,7 +2812,9 @@ function renderOrders() {
       </div>`).join("");
     const ceOrder = { vie: 0, szg: 1, bud: 2, prg: 3 };
     const sortedCeHotels = [...(ce.hotelsDraft || [])].sort((a, b) => (ceOrder[a.cityClass] ?? 9) - (ceOrder[b.cityClass] ?? 9));
-    const ceHotelCards = sortedCeHotels.map(h => `
+    const ceHotelCards = sortedCeHotels.map(h => {
+      const priceLine = h.idealTotal ? `${esc(h.idealTotal)}${h.idealNight ? `（均價 ${esc(h.idealNight)}/晚）` : ""}` : "";
+      return `
       <article class="eu-ord-hotel">
         <div class="eu-ho-top">
           <div class="eu-ho-main">
@@ -2804,36 +2825,37 @@ function renderOrders() {
             <h2 class="eu-ho-name">${esc(h.name || h.zone)}</h2>
             <div class="eu-ho-meta">
               <div>${esc(h.dates)} · ${esc(h.nights)}</div>
-              <div>${esc(h.idealTotal)}（均價 ${esc(h.idealNight)}/晚）</div>
+              ${priceLine ? `<div>${priceLine}</div>` : ""}
             </div>
           </div>
         </div>
         <div class="eu-ho-addr">
           <div>${esc(h.addrZh)}</div>
-          <div class="eu-ho-en">${esc(h.addrEn)}</div>
+          ${h.addrEn ? `<div class="eu-ho-en">${esc(h.addrEn)}</div>` : ""}
         </div>
         <div class="eu-ho-tips">${esc(h.rules)}</div>
         <div class="btnrow">
-          <button type="button" class="abtn primary" data-place="${esc(h.addrEn)}"><span>複製外文地址</span></button>
-          <a class="abtn" target="_blank" rel="noopener" href="${mapUrl(h.mapq)}"><span>Google 導航</span></a>
+          ${(!guest && h.addrEn) ? `<button type="button" class="abtn primary" data-place="${esc(h.addrEn)}"><span>複製外文地址</span></button>` : ""}
+          <a class="abtn${guest ? " primary" : ""}" target="_blank" rel="noopener" href="${mapUrl(h.mapq)}"><span>${guest ? "查看區域地圖" : "Google 導航"}</span></a>
         </div>
         ${hotelMartsHTML(h, false)}
-      </article>`).join("");
+      </article>`;
+    }).join("");
     const ceSrcLinks = (ce.sources || []).map(s => `
       <a class="eu-ce-link" target="_blank" rel="noopener" href="${esc(s.url)}">${esc(s.name)} ↗</a>`).join("");
     panelHtml = `
-      <div class="eu-ho-sec" id="sec-ho"><span>4 人英西法 · 3 間 14 晚</span><small>01/30 — 02/13</small></div>
+      <div class="eu-ho-sec" id="sec-ho"><span>${guest ? "4 人英西法 · 3 城住宿區域（14 晚）" : "4 人英西法 · 3 間 14 晚"}</span><small>01/30 — 02/13</small></div>
       ${westCards}
-      <div class="eu-ho-sec" id="sec-ce"><span>2 人中歐續行 · 4 間 17 晚＋1 晚夜車</span><small>02/13 — 03/03</small></div>
+      <div class="eu-ho-sec" id="sec-ce"><span>${guest ? "2 人中歐續行 · 4 城住宿區域＋夜車" : "2 人中歐續行 · 4 間 17 晚＋1 晚夜車"}</span><small>02/13 — 03/03</small></div>
       <article class="eu-ce-card">
         <div class="eu-ord-top">
           <span class="eu-ord-seg">2 人中歐續行 · 18 晚</span>
-          <span class="eu-st-ok">18 晚已全數預訂</span>
+          <span class="eu-st-ok">${guest ? "區域與夜車規劃" : "18 晚已全數預訂"}</span>
         </div>
-        <div class="eu-ce-dates">2027/02/13 — 03/03（17 晚免費取消住宿＋1 晚豪華臥鋪夜車）</div>
-        <div class="eu-ce-stays">${ceStayRows}</div>
-        ${ce.hotelRules ? `<div class="eu-ce-rules"><b>已訂明細總覽</b><p>${esc(ce.hotelRules)}</p></div>` : ""}
-        ${ceSrcLinks ? `<div class="eu-ce-links">${ceSrcLinks}</div>` : ""}
+        <div class="eu-ce-dates">2027/02/13 — 03/03（17 晚城市住宿＋1 晚臥鋪夜車）</div>
+        ${ceStayRows ? `<div class="eu-ce-stays">${ceStayRows}</div>` : ""}
+        ${ce.hotelRules ? `<div class="eu-ce-rules"><b>${guest ? "中歐住宿規劃原則" : "已訂明細總覽"}</b><p>${esc(ce.hotelRules)}</p></div>` : ""}
+        ${(!guest && ceSrcLinks) ? `<div class="eu-ce-links">${ceSrcLinks}</div>` : ""}
         <div class="btnrow">
           <button type="button" class="abtn primary" onclick="openCeBranch(0)"><span>前往 D15 中歐行程 ›</span></button>
         </div>
@@ -3419,6 +3441,7 @@ function renderInfo() {
         <div class="eu-acc-group">${scamAccs}</div>
       </section>`;
   } else {
+    const guest = isGuestMode() || !!(DATA.budget && DATA.budget.guestHidden);
     const paidRows = (DATA.budget.paid || []).map(r => `
       <div class="eu-bud-row"><span>${esc(r.item)}</span><b>${esc(r.amt)}</b></div>`).join("");
     const estRows = (DATA.budget.est || []).map(r => `
@@ -3450,26 +3473,36 @@ function renderInfo() {
         </details>
       </section>` : "";
 
+    const budgetCardHtml = guest
+      ? `<section class="eu-info-card">
+          <div class="eu-info-head">
+            <h2>預算與訂房金額</h2>
+            <span>訪客模式已隱藏</span>
+          </div>
+          <p class="eu-info-note-box">個人花費、實付訂房與機票明細已於訪客模式隱藏；景點官方門票參考價仍可於「車票住宿 → 門票預約」及每日行程筆記查看。</p>
+        </section>`
+      : `<section class="eu-info-card">
+          <div class="eu-info-head">
+            <h2>預算總覽</h2>
+            <span>4 人共同＋中歐 2 人</span>
+          </div>
+          <div class="eu-bud-label">已確認／已付項目（4 人）</div>
+          <div class="eu-bud-list">
+            ${paidRows}
+            <div class="eu-bud-row total"><span>已確認合計</span><b>${esc(DATA.budget.paidTotal)}</b></div>
+          </div>
+          <div class="eu-bud-label" style="margin-top:16px">待確認與當地預估</div>
+          <div class="eu-bud-list">${estRows}</div>
+          <p class="eu-info-note-box">${esc(DATA.budget.estNote)}</p>
+          ${fullRows ? `
+            <details class="eu-info-acc nested">
+              <summary><span>展開完整費用分攤明細</span><span class="eu-acc-caret" aria-hidden="true">▾</span></summary>
+              <div class="eu-acc-body">${fullRows}</div>
+            </details>` : ""}
+        </section>`;
+
     panelHtml = `
-      <section class="eu-info-card">
-        <div class="eu-info-head">
-          <h2>預算總覽</h2>
-          <span>4 人共同＋中歐 2 人</span>
-        </div>
-        <div class="eu-bud-label">已確認／已付項目（4 人）</div>
-        <div class="eu-bud-list">
-          ${paidRows}
-          <div class="eu-bud-row total"><span>已確認合計</span><b>${esc(DATA.budget.paidTotal)}</b></div>
-        </div>
-        <div class="eu-bud-label" style="margin-top:16px">待確認與當地預估</div>
-        <div class="eu-bud-list">${estRows}</div>
-        <p class="eu-info-note-box">${esc(DATA.budget.estNote)}</p>
-        ${fullRows ? `
-          <details class="eu-info-acc nested">
-            <summary><span>展開完整費用分攤明細</span><span class="eu-acc-caret" aria-hidden="true">▾</span></summary>
-            <div class="eu-acc-body">${fullRows}</div>
-          </details>` : ""}
-      </section>
+      ${budgetCardHtml}
 
       <section class="eu-info-card">
         <div class="eu-info-head">
@@ -3482,7 +3515,7 @@ function renderInfo() {
       ${creditsHtml}
 
       <div class="eu-info-logout">
-        <button type="button" class="eu-list-reset" onclick="if(confirm('登出後這支手機下次須重新輸入密碼，確定登出？'))forgetDevice()">登出 · 忘記這台裝置</button>
+        <button type="button" class="eu-list-reset" onclick="if(confirm('登出後這支手機下次須重新輸入密碼，確定登出？'))forgetDevice()">${guest ? "切換密碼 · 登出訪客模式" : "登出 · 忘記這台裝置"}</button>
         <p>倫敦・巴塞隆納・巴黎・中歐四城 · 更新於 ${esc(DATA.updated)}</p>
       </div>`;
   }
@@ -4171,10 +4204,10 @@ document.querySelectorAll("#tabbar .tab").forEach(t => t.addEventListener("click
 /* ===== init ===== */
 let swReady = false;
 if ("caches" in window) {
-  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v69").forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v70").forEach(k => caches.delete(k))).catch(() => {});
 }
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
-  navigator.serviceWorker.register("sw.js?v=69").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=70").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
 }
 window.addEventListener("online", updateOfflineNote);
 window.addEventListener("offline", updateOfflineNote);
