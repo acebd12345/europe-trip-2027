@@ -3705,10 +3705,10 @@ document.querySelectorAll("#tabbar .tab").forEach(t => t.addEventListener("click
 /* ===== init ===== */
 let swReady = false;
 if ("caches" in window) {
-  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v64").forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v65").forEach(k => caches.delete(k))).catch(() => {});
 }
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
-  navigator.serviceWorker.register("sw.js?v=64").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=65").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
 }
 window.addEventListener("online", updateOfflineNote);
 window.addEventListener("offline", updateOfflineNote);
