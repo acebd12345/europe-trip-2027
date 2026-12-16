@@ -2193,11 +2193,23 @@ function renderPlan() {
 
   const strip = document.getElementById("daybar");
   const selBtn = strip && strip.querySelectorAll(".eu-sky-day")[curIdx];
+  const activePart = strip && strip.querySelector(".eu-sky-part.active");
   if (strip) {
     strip.addEventListener("scroll", pinSkylineNames, { passive: true });
-    if (selBtn) {
+    if (activePart) {
+      let targetLeft = activePart.offsetLeft + (activePart.offsetWidth - strip.clientWidth) / 2;
+      if (selBtn) {
+        const pad = 9;
+        const minLeft = selBtn.offsetLeft + selBtn.offsetWidth - strip.clientWidth + pad;
+        const maxLeft = selBtn.offsetLeft - pad;
+        if (minLeft <= maxLeft) targetLeft = Math.max(minLeft, Math.min(maxLeft, targetLeft));
+        else targetLeft = selBtn.offsetLeft + (selBtn.offsetWidth - strip.clientWidth) / 2;
+      }
+      strip.scrollLeft = Math.max(0, targetLeft);
+    } else if (selBtn) {
       strip.scrollLeft = selBtn.offsetLeft + (selBtn.offsetWidth - strip.clientWidth) / 2;
     }
+    pinSkylineNames();
     requestAnimationFrame(pinSkylineNames);
   }
   initSkyController();
@@ -3693,10 +3705,10 @@ document.querySelectorAll("#tabbar .tab").forEach(t => t.addEventListener("click
 /* ===== init ===== */
 let swReady = false;
 if ("caches" in window) {
-  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v59").forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v60").forEach(k => caches.delete(k))).catch(() => {});
 }
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
-  navigator.serviceWorker.register("sw.js?v=59").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=60").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
 }
 window.addEventListener("online", updateOfflineNote);
 window.addEventListener("offline", updateOfflineNote);
