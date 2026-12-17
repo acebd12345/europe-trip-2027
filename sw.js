@@ -1,4 +1,5 @@
-const CACHE = "europe-trip-2027-v70";
+const CACHE_PREFIX = "europe-trip-2027-";
+const CACHE = CACHE_PREFIX + "v71";
 const CORE = [
   "./",
   "./index.html",
@@ -37,7 +38,7 @@ self.addEventListener("install", e => {
 
 self.addEventListener("activate", e => {
   e.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())
+    caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith(CACHE_PREFIX) && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())
   );
 });
 

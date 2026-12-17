@@ -581,7 +581,7 @@ function renderHome() {
 
       <div class="eu-rain-card">
         <b>雨天備案</b>
-        <span>${esc(day.rain)}</span>
+        <span>${esc(day.rain)}${(DATA.research && DATA.research.rainAlts && DATA.research.rainAlts[day.label] && DATA.research.rainAlts[day.label].length) ? `｜室內備選：${DATA.research.rainAlts[day.label].map(a => esc(typeof a === "string" ? a : a.name)).join("、")}` : ""}</span>
       </div>
 
       <button type="button" class="eu-card-link standalone" onclick="go('list', 2)">
@@ -1442,24 +1442,89 @@ window.toggleIllusSvg = function () {
   showRawSvgInsteadOfIllus = !showRawSvgInsteadOfIllus;
   renderDayMapSheet();
 };
-window.openFullIllusMap = function (src, title) {
+let lbState = { gallery: [], idx: 0, zoomRaw: false, keyBound: false };
+window.openFullIllusMap = function (src, title, gallery, startIdx = 0) {
+  const list = Array.isArray(gallery) && gallery.length ? gallery : [{ src, cap: title, mapq: "" }];
+  lbState.gallery = list;
+  lbState.idx = Math.max(0, Math.min(list.length - 1, startIdx || 0));
+  lbState.zoomRaw = false;
+
   let lb = document.getElementById("illus-lightbox");
   if (!lb) {
     lb = document.createElement("div");
     lb.id = "illus-lightbox";
-    lb.style.cssText = "position:fixed;inset:0;z-index:260;background:rgba(22,40,60,0.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;backdrop-filter:blur(6px)";
-    lb.addEventListener("click", e => { if (e.target === lb) lb.remove(); });
+    lb.style.cssText = "position:fixed;inset:0;z-index:260;background:rgba(15,25,38,0.94);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:12px 12px 16px;backdrop-filter:blur(6px)";
+    lb.addEventListener("click", e => { if (e.target === lb) closeLightbox(); });
+    let touchX = 0, touchY = 0;
+    lb.addEventListener("touchstart", e => {
+      if (e.touches.length === 1) { touchX = e.touches[0].clientX; touchY = e.touches[0].clientY; }
+    }, { passive: true });
+    lb.addEventListener("touchend", e => {
+      if (lbState.zoomRaw || e.changedTouches.length !== 1 || lbState.gallery.length <= 1) return;
+      const dx = e.changedTouches[0].clientX - touchX;
+      const dy = e.changedTouches[0].clientY - touchY;
+      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) stepLightbox(dx < 0 ? 1 : -1);
+    }, { passive: true });
     document.body.appendChild(lb);
   }
-  lb.innerHTML = `
-    <div style="width:100%;max-width:960px;display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;color:#FFF9F2;font-weight:800;font-size:15px;padding:0 6px">
-      <span>${esc(title)}（雙指可縮放檢視）</span>
-      <button type="button" onclick="document.getElementById('illus-lightbox').remove()" style="border:1.5px solid rgba(255,255,255,0.4);background:#B53724;color:#FFF;border-radius:99px;padding:6px 14px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:4px">${ICO.close} <span>關閉</span></button>
-    </div>
-    <div style="width:100%;max-width:960px;max-height:84dvh;overflow:auto;border-radius:16px;border:2px solid #FFFDF9;background:#FFFDF9;box-shadow:0 12px 40px rgba(0,0,0,0.45)">
-      <img src="${esc(src)}" alt="${esc(title)}" style="width:100%;height:auto;display:block">
-    </div>`;
+  if (!lbState.keyBound) {
+    lbState.keyBound = true;
+    document.addEventListener("keydown", e => {
+      const box = document.getElementById("illus-lightbox");
+      if (!box) return;
+      if (e.key === "Escape") { e.preventDefault(); closeLightbox(); }
+      else if (e.key === "ArrowRight") stepLightbox(1);
+      else if (e.key === "ArrowLeft") stepLightbox(-1);
+    });
+  }
+  renderLightbox();
 };
+window.closeLightbox = function () {
+  const lb = document.getElementById("illus-lightbox");
+  if (lb) lb.remove();
+};
+window.stepLightbox = function (delta) {
+  if (lbState.gallery.length <= 1) return;
+  lbState.idx = (lbState.idx + delta + lbState.gallery.length) % lbState.gallery.length;
+  lbState.zoomRaw = false;
+  renderLightbox();
+};
+window.toggleLightboxZoom = function () {
+  lbState.zoomRaw = !lbState.zoomRaw;
+  renderLightbox();
+};
+function renderLightbox() {
+  const lb = document.getElementById("illus-lightbox");
+  if (!lb) return;
+  const item = lbState.gallery[lbState.idx] || {};
+  const total = lbState.gallery.length;
+  const raw = lbState.zoomRaw;
+  const imgStyle = raw
+    ? "width:100%;height:auto;display:block;border-radius:10px;cursor:zoom-out"
+    : "max-width:100%;max-height:66dvh;width:auto;height:auto;object-fit:contain;display:block;margin:0 auto;border-radius:10px;cursor:zoom-in";
+  const stageStyle = raw
+    ? "width:100%;max-width:960px;flex:1;min-height:0;overflow:auto;border-radius:14px;background:rgba(255,255,255,0.04);padding:4px"
+    : "width:100%;max-width:960px;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden";
+  lb.innerHTML = `
+    <div style="width:100%;max-width:960px;display:flex;justify-content:space-between;align-items:center;gap:8px;color:#FFF9F2;flex-shrink:0">
+      <div style="display:flex;align-items:center;gap:8px;min-width:0">
+        ${total > 1 ? `<span style="background:rgba(255,255,255,0.16);padding:4px 10px;border-radius:99px;font-size:12px;font-weight:800;white-space:nowrap">${lbState.idx + 1} / ${total}</span>` : ""}
+        <button type="button" onclick="toggleLightboxZoom()" style="border:1px solid rgba(255,255,255,0.32);background:rgba(255,255,255,0.12);color:#FFF9F2;border-radius:99px;padding:5px 11px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap">${raw ? "適應螢幕" : "原圖放大"}</button>
+      </div>
+      <button type="button" onclick="closeLightbox()" style="border:1.5px solid rgba(255,255,255,0.4);background:#B53724;color:#FFF;border-radius:99px;padding:6px 14px;font-size:13px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;flex-shrink:0">${ICO.close} <span>關閉</span></button>
+    </div>
+    <div style="${stageStyle}">
+      <img src="${esc(item.src || "")}" alt="${esc(item.cap || "")}" style="${imgStyle}" ondblclick="toggleLightboxZoom()">
+    </div>
+    <div style="width:100%;max-width:960px;flex-shrink:0;display:flex;flex-direction:column;gap:8px;padding-top:6px">
+      <div style="color:#F5EFE6;font-size:13px;line-height:1.5;text-align:center;max-height:72px;overflow-y:auto">${esc(item.cap || "")}</div>
+      <div style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap">
+        ${total > 1 ? `<button type="button" onclick="stepLightbox(-1)" style="border:1px solid rgba(255,255,255,0.32);background:rgba(255,255,255,0.14);color:#FFF;border-radius:99px;padding:7px 14px;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap">‹ 上一張</button>` : ""}
+        ${item.mapq ? `<a target="_blank" rel="noopener" href="${mapUrl(item.mapq)}" style="border:1px solid rgba(255,255,255,0.38);background:#1E3A5F;color:#FFF;border-radius:99px;padding:7px 14px;font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap">機位導航 ↗</a>` : ""}
+        ${total > 1 ? `<button type="button" onclick="stepLightbox(1)" style="border:1px solid rgba(255,255,255,0.32);background:rgba(255,255,255,0.14);color:#FFF;border-radius:99px;padding:7px 14px;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap">下一張 ›</button>` : ""}
+      </div>
+    </div>`;
+}
 
 function renderDayMapSheet() {
   const sheet = document.getElementById("mapsheet");
@@ -2587,23 +2652,44 @@ function renderPlan() {
             <summary><span class="ed-when-closed">展開筆記${hints.length ? " · " + esc(hints.join(" · ")) : ""}</span><span class="ed-when-open">收合筆記</span><span class="ed-caret">▾</span></summary>
             <div class="ev-desc">${esc(ev.desc)}</div>
             ${ev.cost ? `<div class="eu-ev-cost">${esc(ev.cost)}</div>` : ""}
-            ${evMarts}
             ${ev.refPhotos && ev.refPhotos.length ? `
               <div class="ev-ref-gallery">
-                <div class="ev-ref-head"><span>${esc(ev.refTitle || "實拍機位參考")}（共 ${ev.refPhotos.length} 張 · 點圖放大）</span>${ev.refUrl ? `<a class="ev-ref-nav" style="margin-left:auto;flex-shrink:0" target="_blank" rel="noopener" href="${esc(ev.refUrl)}">${esc(ev.refUrlLabel || "官方頁面 ↗")}</a>` : ""}</div>
-                <div class="ev-ref-grid">
+                <div class="ev-ref-head"><span>${esc(ev.refTitle || "實拍機位參考")}（共 ${ev.refPhotos.length} 張 · 左右滑動點圖放大）</span>${ev.refUrl ? `<a class="ev-ref-nav" style="margin-left:auto;flex-shrink:0" target="_blank" rel="noopener" href="${esc(ev.refUrl)}">${esc(ev.refUrlLabel || "官方頁面 ↗")}</a>` : ""}</div>
+                <div class="ev-ref-grid" style="display:flex;flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;padding-bottom:6px;-webkit-overflow-scrolling:touch">
                   ${ev.refPhotos.map(rp => `
-                    <div class="ev-ref-item">
+                    <div class="ev-ref-item" style="flex:0 0 210px;min-width:210px;max-width:210px;scroll-snap-align:start">
                       <div>
-                        <img src="assets/img/${esc(rp.img)}" alt="${esc(rp.cap)}" data-zoom-src="assets/img/${esc(rp.img)}" data-zoom-cap="${esc(rp.cap)}">
-                        <div class="ev-ref-cap">${esc(rp.cap)}</div>
+                        <img loading="lazy" decoding="async" src="assets/img/${esc(rp.img)}" alt="${esc(rp.cap)}" data-zoom-src="assets/img/${esc(rp.img)}" data-zoom-cap="${esc(rp.cap)}" data-zoom-mapq="${esc(rp.mapq || "")}">
+                        <div class="ev-ref-cap" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(rp.cap)}</div>
                       </div>
                       ${rp.mapq ? `<a class="ev-ref-nav" target="_blank" rel="noopener" href="${mapUrl(rp.mapq)}">機位導航 ↗</a>` : ""}
                     </div>
                   `).join("")}
                 </div>
               </div>
-            ` : (ev.img ? `<div class="ev-spotwrap"><img class="ev-spotimg" src="assets/img/${esc(ev.img)}" alt="${esc(ev.imgCap || ev.title)}" data-zoom-src="assets/img/${esc(ev.img)}" data-zoom-cap="${esc(ev.imgCap || ev.title)}">${ev.imgCap ? `<div class="ev-spotcap">${esc(ev.imgCap)}</div>` : ""}</div>` : "")}
+            ` : (ev.img ? `<div class="ev-spotwrap"><img loading="lazy" decoding="async" class="ev-spotimg" src="assets/img/${esc(ev.img)}" alt="${esc(ev.imgCap || ev.title)}" data-zoom-src="assets/img/${esc(ev.img)}" data-zoom-cap="${esc(ev.imgCap || ev.title)}">${ev.imgCap ? `<div class="ev-spotcap">${esc(ev.imgCap)}</div>` : ""}</div>` : "")}
+            ${ev.research && ((ev.research.routes && ev.research.routes.length) || (ev.research.tips && ev.research.tips.length) || (ev.research.alerts && ev.research.alerts.length)) ? `
+              <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">
+                ${ev.research.routes && ev.research.routes.length ? `
+                  <details style="background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:7px 10px">
+                    <summary style="cursor:pointer;font-size:13px;font-weight:700;color:var(--ink)">📍 入口與走法</summary>
+                    <div style="margin-top:6px;font-size:13px;line-height:1.55;color:var(--ink-soft)">${ev.research.routes.map(r => `<div style="margin-bottom:4px">${esc(r)}</div>`).join("")}</div>
+                  </details>` : ""}
+                ${ev.research.tips && ev.research.tips.length ? `
+                  <details style="background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:7px 10px">
+                    <summary style="cursor:pointer;font-size:13px;font-weight:700;color:var(--ink)">📷 拍攝技巧</summary>
+                    <div style="margin-top:6px;font-size:13px;line-height:1.55;color:var(--ink-soft)">${ev.research.tips.map(t => {
+                      const bits = [t.stars, t.time, t.zoom].filter(Boolean).map(esc).join(" · ");
+                      return `<div style="margin-bottom:4px">${t.name ? `<b style="color:var(--ink)">${esc(t.name)}：</b>` : ""}${bits}</div>`;
+                    }).join("")}</div>
+                  </details>` : ""}
+                ${ev.research.alerts && ev.research.alerts.length ? `
+                  <details style="background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:7px 10px">
+                    <summary style="cursor:pointer;font-size:13px;font-weight:700;color:var(--red)">⚠️ 實查提醒</summary>
+                    <div style="margin-top:6px;font-size:13px;line-height:1.55;color:var(--ink-soft)">${ev.research.alerts.map(a => `<div style="margin-bottom:4px">${esc(a)}</div>`).join("")}</div>
+                  </details>` : ""}
+              </div>` : ""}
+            ${evMarts}
             ${ev.mapq ? `<div><button type="button" class="copy-place" data-place="${esc(ev.mapq)}">複製地點搜尋字</button></div>` : ""}
           </details>
         </div>
@@ -3867,8 +3953,16 @@ function renderFood() {
   const st = foodState, c = st.center;
   foodList = DATA.food
     .filter(f => st.city === "all" || f.city === st.city)
-    .map(f => Object.assign({}, f, { dist: haversineM(c.lat, c.lng, f.lat, f.lng) }))
-    .sort((a, b) => a.dist - b.dist);
+    .map(f => {
+      const hasExact = !f.approxCoords && typeof f.lat === "number" && typeof f.lng === "number";
+      return Object.assign({}, f, { dist: hasExact ? haversineM(c.lat, c.lng, f.lat, f.lng) : null });
+    })
+    .sort((a, b) => {
+      if (a.dist == null && b.dist == null) return 0;
+      if (a.dist == null) return 1;
+      if (b.dist == null) return -1;
+      return a.dist - b.dist;
+    });
 
   const chips = [
     `<button class="chip ${st.centerIdx === -2 ? "on" : ""}" onclick="relocateFood()">${ICO.pin} ${st.centerIdx === -2 ? "目前位置" : "用我的位置"}</button>`,
@@ -3877,13 +3971,15 @@ function renderFood() {
 
   const cards = foodList.map((f, i) => `
     <div class="fcard">
-      <div class="fc-top"><span class="fc-name">${ICO.food} ${esc(f.name)}</span><span class="fc-dist">${fmtDist(f.dist)}</span></div>
+      <div class="fc-top"><span class="fc-name">${ICO.food} ${esc(f.name)}</span><span class="fc-dist">${f.dist == null ? "定位待確認 · 地址導航" : fmtDist(f.dist)}</span></div>
       <div class="fc-type"><span class="badge ${f.city}">${CITY_NAME[f.city] || f.city}</span> <span class="badge gold">${esc(f.type)}</span></div>
+      ${f.hours ? `<div class="fc-meta" style="margin-top:4px">${ICO.clock} ${esc(f.hours)}</div>` : ""}
       <div class="fc-dishes"><b>${ICO.heart} 必點</b>${esc(f.dishes)}</div>
       ${f.note ? `<div style="font-size:13px;color:var(--gold-deep);font-weight:700;margin-top:6px">${ICO.bulb} ${esc(f.note)}</div>` : ""}
       <div class="fc-addr">${ICO.pin} ${esc(f.addr)}</div>
       <div class="btnrow">
-        <a class="abtn primary" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${f.lat},${f.lng}">${ICO.map} <span>Google 導航</span></a>
+        <a class="abtn primary" target="_blank" rel="noopener" href="${(f.dist == null && (f.gmapsUrl || f.addr)) ? esc(f.gmapsUrl || mapUrl(f.addr)) : `https://www.google.com/maps/dir/?api=1&destination=${f.lat},${f.lng}`}">${ICO.map} <span>Google 導航</span></a>
+        ${f.bookUrl ? `<a class="abtn" target="_blank" rel="noopener" href="${esc(f.bookUrl)}"><span>線上訂位 ↗</span></a>` : ""}
         <button class="abtn" data-copyaddr="${i}">${ICO.copy} <span>複製地址</span></button>
       </div>
     </div>`).join("");
@@ -4102,8 +4198,17 @@ function renderTodo() {
         <button class="fs-close" onclick="closePanel()" aria-label="關閉">${ICO.close}</button>
       </div>
       <div class="fs-list td-list" style="padding-top:4px">
+        ${(DATA.research && DATA.research.solar && DATA.research.solar[day.label]) ? (() => { const sl = DATA.research.solar[day.label]; return `<div class="eu-sheet-block"><h3>冬季日照與黃金時刻</h3><p>晨藍調 ${esc(sl.mBlue)} · 日出 ${esc(sl.rise)} · 早黃金 ${esc(sl.mGold)}｜晚黃金 ${esc(sl.eGold)} · 日落 ${esc(sl.set)} · 晚藍調 ${esc(sl.eBlue)}（日照 ${esc(sl.daylight)}）</p></div>`; })() : ""}
         ${day.note ? `<div class="eu-sheet-block"><h3>當日提醒</h3><p>${esc(day.note)}</p></div>` : ""}
-        ${day.rain ? `<div class="eu-sheet-block rain"><h3>雨天備案</h3><p>${esc(day.rain)}</p></div>` : ""}
+        ${day.rain || (DATA.research && DATA.research.rainAlts && DATA.research.rainAlts[day.label] && DATA.research.rainAlts[day.label].length) ? `
+          <div class="eu-sheet-block rain">
+            <h3>雨天備案</h3>
+            ${day.rain ? `<p>${esc(day.rain)}</p>` : ""}
+            ${(DATA.research && DATA.research.rainAlts && DATA.research.rainAlts[day.label] && DATA.research.rainAlts[day.label].length) ? `
+              <ul style="margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.55;color:var(--ink-soft)">
+                ${DATA.research.rainAlts[day.label].map(a => typeof a === "string" ? `<li>${esc(a)}</li>` : `<li><b>${esc(a.name)}</b>（約 ${esc(String(a.min || 45))} 分${a.free ? " · 免費" : ""}）${a.note ? " — " + esc(a.note) : ""}</li>`).join("")}
+              </ul>` : ""}
+          </div>` : ""}
         ${(isCe && day.label === "D33" && ce.taxNote) ? `<div class="eu-sheet-block tax"><h3>離境與退稅說明</h3><p>${esc(ce.taxNote)}</p></div>` : ""}
         <div class="eu-todo-head">
           <h3>今日待辦</h3>
@@ -4135,7 +4240,15 @@ document.addEventListener("keydown", e => {
 document.addEventListener("click", e => {
   const zoom = e.target.closest("[data-zoom-src]");
   if (zoom) {
-    openFullIllusMap(zoom.dataset.zoomSrc, zoom.dataset.zoomCap || "圖片預覽");
+    const grid = zoom.closest(".ev-ref-grid");
+    if (grid) {
+      const nodes = [...grid.querySelectorAll("[data-zoom-src]")];
+      const gallery = nodes.map(n => ({ src: n.dataset.zoomSrc, cap: n.dataset.zoomCap || "", mapq: n.dataset.zoomMapq || "" }));
+      const idx = Math.max(0, nodes.indexOf(zoom));
+      openFullIllusMap(zoom.dataset.zoomSrc, zoom.dataset.zoomCap || "圖片預覽", gallery, idx);
+    } else {
+      openFullIllusMap(zoom.dataset.zoomSrc, zoom.dataset.zoomCap || "圖片預覽");
+    }
     return;
   }
   const button = e.target.closest("[data-place]");
@@ -4204,10 +4317,10 @@ document.querySelectorAll("#tabbar .tab").forEach(t => t.addEventListener("click
 /* ===== init ===== */
 let swReady = false;
 if ("caches" in window) {
-  caches.keys().then(keys => keys.filter(k => k !== "europe-trip-2027-v70").forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k.startsWith("europe-trip-2027-") && k !== "europe-trip-2027-v71").forEach(k => caches.delete(k))).catch(() => {});
 }
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
-  navigator.serviceWorker.register("sw.js?v=70").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=71").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
 }
 window.addEventListener("online", updateOfflineNote);
 window.addEventListener("offline", updateOfflineNote);
