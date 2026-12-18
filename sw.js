@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "europe-trip-2027-";
-const CACHE = CACHE_PREFIX + "v71";
+const CACHE = CACHE_PREFIX + "v72";
 const CORE = [
   "./",
   "./index.html",
