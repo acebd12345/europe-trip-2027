@@ -1,0 +1,602 @@
+/* 歐洲冬旅手札｜第二階段原生彈性互動樣式（完全沿用系統色彩與字體變數） */
+
+#lotterysheet, #swapsheet, #replacesheet {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  background: rgba(15, 39, 62, 0.44);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+#lotterysheet[hidden], #swapsheet[hidden], #replacesheet[hidden] {
+  display: none !important;
+}
+#lotterysheet .fs-panel, #swapsheet .fs-panel, #replacesheet .fs-panel {
+  border-top: 1px solid var(--line);
+  border-radius: 22px 22px 0 0;
+}
+#lotterysheet .fs-head .eyebrow, #swapsheet .fs-head .eyebrow, #replacesheet .fs-head .eyebrow {
+  color: var(--gold-deep);
+  letter-spacing: 0.08em;
+}
+#lotterysheet .fs-title, #swapsheet .fs-title, #replacesheet .fs-title {
+  font-family: var(--serif);
+  font-size: 19px;
+}
+
+/* Lottery Stage & Clean White Card */
+.fx-stage {
+  margin: 8px 0 12px;
+}
+.fx-result-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+  box-shadow: 0 4px 16px var(--shadow-edge);
+}
+.fx-result-card.animating {
+  animation: fxCardIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.fx-rc-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+.fx-rc-hours {
+  font-size: 12px;
+  color: var(--ink-soft);
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+.fx-pc-title {
+  font-family: var(--serif);
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.35;
+  margin: 0 0 6px;
+}
+.fx-pc-quote {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+  margin: 0 0 10px;
+  padding-left: 10px;
+  border-left: 2.5px solid var(--gold);
+}
+
+/* Shared Details inside Postcard / Ticket */
+.fx-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.fx-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+.fx-pill.ok {
+  background: var(--green-soft);
+  color: var(--green);
+  border-color: transparent;
+}
+.fx-pill.gold {
+  background: var(--gold-soft);
+  color: var(--gold-deep);
+  border-color: transparent;
+}
+
+/* Idle Draw Box */
+.fx-idle-card {
+  background: var(--card);
+  border: 1.5px dashed var(--line);
+  border-radius: 14px;
+  padding: 22px 16px;
+  text-align: center;
+}
+.fx-idle-card h3 {
+  font-family: var(--serif);
+  font-size: 17px;
+  color: var(--ink);
+  margin: 0 0 6px;
+}
+.fx-idle-card p {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: var(--ink-soft);
+  line-height: 1.55;
+}
+
+/* Swap & Replace Cards */
+.fx-swap-box {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 13px 14px;
+  margin-bottom: 10px;
+}
+.fx-swap-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.fx-swap-sel {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.fx-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0;
+}
+.fx-check-item {
+  font-size: 12.5px;
+  line-height: 1.5;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  color: var(--ink-soft);
+}
+.fx-check-item.ok { border-left: 3px solid var(--green); }
+.fx-check-item.warn { border-left: 3px solid var(--gold-deep); }
+.fx-check-item.block {
+  border-left: 3px solid var(--red);
+  background: var(--red-soft);
+  color: var(--ink);
+}
+.fx-pair-card {
+  width: 100%;
+  text-align: left;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.fx-pair-card.on {
+  border-color: var(--navy);
+  box-shadow: 0 0 0 1px var(--navy);
+}
+.fx-pair-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.fx-pair-sub {
+  font-size: 12px;
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+
+/* Modified Itinerary Banner & Card Footer */
+.fx-mod-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: var(--gold-soft);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--gold-deep);
+  border-radius: 12px;
+  padding: 8px 12px;
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.fx-mod-acts {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.fx-mini-btn {
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.fx-ev-foot {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.fx-lock-tag {
+  font-size: 11.5px;
+  color: var(--ink-faint);
+  font-weight: 600;
+}
+.fx-foot-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.fx-alt-btn {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--navy);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.fx-alt-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+.fx-alt-btn.danger {
+  color: var(--red);
+  border-color: var(--red);
+  background: var(--red-soft);
+}
+
+@keyframes fxCardIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-result-card.animating {
+    animation: none !important;
+  }
+}
+
+/* Unified Editorial Pen & Wash Daily Map (#mapsheet) */
+#mapsheet .svg-map-wrap {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 8px;
+  box-shadow: 0 4px 14px var(--shadow-edge);
+}
+#mapsheet .journal-map-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 12px;
+}
+#mapsheet .svg-map-hint {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+/* ===== Bilingual / Local Place Names & Show-to-Local Card ===== */
+.eu-ev-title-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.eu-ev-local {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 2px 0;
+  margin: 0;
+  text-align: left;
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px;
+  max-width: 100%;
+  cursor: pointer;
+}
+.eu-ev-local:active .eu-ev-local-cue {
+  border-color: var(--navy);
+  color: var(--navy);
+}
+.eu-ev-local-txt {
+  min-width: 0;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+.eu-ev-local-primary {
+  font-weight: 600;
+  color: var(--navy);
+}
+.eu-ev-local-sep {
+  opacity: 0.55;
+}
+.eu-ev-local-en {
+  color: var(--ink-soft);
+}
+.eu-ev-local-cue {
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink-soft);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.fx-pc-local {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0 0 8px;
+  text-align: left;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--navy);
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  cursor: pointer;
+}
+.fx-pc-local-txt {
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+.fx-rep-local {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--navy);
+  margin: 2px 0 5px;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+/* Full-screen Show-to-Local Sheet */
+#showsaysheet {
+  position: fixed;
+  inset: 0;
+  z-index: 160;
+  background: rgba(15, 39, 62, 0.52);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+#showsaysheet[hidden] {
+  display: none !important;
+}
+#showsaysheet .fs-panel {
+  border-top: 1px solid var(--line);
+  border-radius: 22px 22px 0 0;
+}
+#showsaysheet .fs-head .eyebrow {
+  color: var(--gold-deep);
+  letter-spacing: 0.08em;
+}
+#showsaysheet .fs-title {
+  font-family: var(--serif);
+  font-size: 19px;
+}
+.fx-showsay-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 20px 18px;
+  box-shadow: 0 6px 20px var(--shadow-edge);
+  user-select: text;
+}
+.fx-showsay-main {
+  font-family: var(--serif);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.28;
+  color: var(--ink);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+.fx-showsay-en {
+  margin-top: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+.fx-showsay-addr {
+  margin-top: 12px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ink);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+.fx-showsay-ask {
+  margin-top: 14px;
+  padding: 12px 13px;
+  border-radius: 10px;
+  border-left: 3px solid var(--gold);
+  background: var(--gold-soft);
+}
+.fx-showsay-ask-local {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.fx-showsay-ask-en {
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  line-height: 1.4;
+}
+.fx-showsay-zh {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+  font-size: 12px;
+  color: var(--ink-faint);
+  line-height: 1.45;
+}
+
+/* Dark theme adjustments */
+[data-theme="dark"] .eu-ev-local-primary,
+[data-theme="dark"] .fx-pc-local,
+[data-theme="dark"] .fx-rep-local {
+  color: #C9D9EA;
+}
+[data-theme="dark"] .eu-ev-local-cue {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #B6C5D6;
+}
+[data-theme="dark"] .fx-showsay-ask {
+  background: rgba(212, 168, 83, 0.14);
+}
+.fx-showsay-btns .abtn {
+  white-space: nowrap;
+  padding: 10px 10px;
+  font-size: 13.5px;
+}
+
+/* Simple Pronunciation ("發音" & "怎麼念") */
+.eu-ev-local-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.eu-ev-local-row .eu-ev-local {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.eu-ev-speak {
+  appearance: none;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(20, 52, 81, 0.25);
+  background: var(--card);
+  color: var(--navy);
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.eu-ev-speak:active {
+  background: var(--navy);
+  color: #FFFFFF;
+}
+.fx-showsay-pron {
+  margin-top: 8px;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--gold-deep);
+}
+.fx-showsay-pron-lbl {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--gold-soft);
+  color: var(--gold-deep);
+  white-space: nowrap;
+}
+button.fx-showsay-ask {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-left: 3px solid var(--gold);
+  font-family: inherit;
+  cursor: pointer;
+}
+button.fx-showsay-ask:active {
+  filter: brightness(0.96);
+}
+.fx-showsay-ask-top {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 3px;
+}
+.fx-showsay-ask-cue {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--gold-deep);
+  letter-spacing: 0.02em;
+}
+[data-theme="dark"] .eu-ev-speak {
+  background: rgba(201, 217, 234, 0.1);
+  border-color: rgba(201, 217, 234, 0.3);
+  color: #DCE7F2;
+}
+[data-theme="dark"] .fx-showsay-pron {
+  color: #F0CB80;
+}
+[data-theme="dark"] .fx-showsay-pron-lbl {
+  background: rgba(212, 168, 83, 0.2);
+  color: #F0CB80;
+}
+[data-theme="dark"] .fx-showsay-ask-cue {
+  color: #F0CB80;
+}

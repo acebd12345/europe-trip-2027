@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "europe-trip-2027-";
-const CACHE = CACHE_PREFIX + "v72";
+const CACHE = CACHE_PREFIX + "v73";
 const CORE = [
   "./",
   "./index.html",
@@ -9,9 +9,10 @@ const CORE = [
   "./enc.js",
   "./gate.js",
   "./app.js",
+  "./flex-ui.js",
+  "./flex-journal.css",
   "./manifest.json",
   "./assets/img/hero.jpg",
-  "./assets/img/map-d1.jpg",
   "./assets/img/d1.jpg", "./assets/img/d2.jpg", "./assets/img/d3.jpg", "./assets/img/d4.jpg",
   "./assets/img/d5.jpg", "./assets/img/d6.jpg", "./assets/img/d7.jpg", "./assets/img/d8.jpg",
   "./assets/img/d9.jpg", "./assets/img/d10.jpg", "./assets/img/d11.jpg", "./assets/img/d12.jpg",

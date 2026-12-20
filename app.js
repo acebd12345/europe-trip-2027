@@ -660,8 +660,12 @@ function hotelOrDraftForDay(day) {
 }
 const isMapExcludedDay = d => !!(d && d.label === "D34");
 const isAirportDepartDay = d => !!(d && d.label === "D33");
-const isHallstattDay = d => !!(d && d.label === "D17");
-const mapTargetDay = (day, daysList) => (day && day.label === "D34") ? (daysList.find(d => d.label === "D33") || day) : day;
+const dayTopicHint = d => d ? `${d.city || ""} ${d.title || ""}` : "";
+const mapTargetDay = (day, daysList) => {
+  const base = (day && day.label === "D34") ? (daysList.find(d => d.label === "D33") || day) : day;
+  if (!base) return base;
+  return (typeof getEffectiveDay === "function" && !base._isEffective) ? getEffectiveDay(base) : base;
+};
 const cleanUiText = s => String(s || "").replace(/\u{1F6CC}\s*/gu, "").trim();
 let dayMapMode = "svg"; // "svg" (Mode A: True-Coordinate Geographic SVG) | "real" (Mode B: OpenStreetMap)
 let realMapLayers = { route: true, marts: false, food: true, toilets: false };
@@ -755,8 +759,12 @@ const GEO_FEATURES = {
 function googleFullRouteUrl(day) {
   const daysList = activeDays();
   const targetDay = mapTargetDay(day, daysList);
-  const euroEvents = (targetDay.events || []).filter(e => !e.lat || e.lat > 35);
-  const pts = euroEvents.map(e => e.mapq || e.short).filter(Boolean);
+  const hotel = hotelOrDraftForDay(targetDay);
+  const part = partitionDayStops(targetDay, hotel);
+  const sourceEvs = (part.local && part.local.length)
+    ? part.local.map(x => x.ev)
+    : (targetDay.events || []).filter(e => !e.lat || e.lat > 35);
+  const pts = sourceEvs.map(e => e.mapq || e.short || e.title).filter(Boolean);
   if (!pts.length) return mapUrl(targetDay.city);
   if (pts.length === 1) return mapUrl(pts[0]);
   const origin = encodeURIComponent(pts[0]);
@@ -785,25 +793,28 @@ function partitionDayStops(day, hotel) {
     .filter(x => x.ev.lat && x.ev.lng && x.ev.lat > 35);
   if (!all.length) return { local: [], transit: [] };
 
-  // On airport departure day (main D15 / CE D33), keep all European city + airport stops on the main map
+  // On airport departure day (D33), keep all European city + airport stops on the main map
   if (isAirportDepartDay(targetDay)) {
     return { local: all, transit: [] };
   }
 
-  // Determine cluster center: for suburban day-trips (D4 Oxford, D13 MSM, D14 DLP, CE D17 Hallstatt), anchor on destination cluster
+  // Determine cluster center: anchor on excursion cluster for day-trip days (supports swapped days cleanly)
+  const hint = dayTopicHint(targetDay);
   let anchorLat = hotel ? hotel.lat : all[all.length - 1].ev.lat;
   let anchorLng = hotel ? hotel.lng : all[all.length - 1].ev.lng;
 
-  if (targetDay.label === "D4") { anchorLat = 51.7528; anchorLng = -1.2568; } // Oxford Old Town
-  else if (targetDay.label === "D13") { anchorLat = 48.6358; anchorLng = -1.5112; } // Mont Saint-Michel
-  else if (targetDay.label === "D14") { anchorLat = 48.8712; anchorLng = 2.7785; } // Disneyland Paris
-  else if (isHallstattDay(targetDay)) { anchorLat = 47.5635; anchorLng = 13.6525; } // Hallstatt Lake
+  if (/牛津/.test(hint)) { anchorLat = 51.7528; anchorLng = -1.2568; }
+  else if (/聖山|蒙特塞拉特/.test(hint)) { anchorLat = 41.5925; anchorLng = 1.8390; }
+  else if (/聖米歇爾山/.test(hint) || (targetDay.cityClass === "par" && /近郊/.test(hint))) { anchorLat = 48.6358; anchorLng = -1.5112; }
+  else if (/迪士尼/.test(hint)) { anchorLat = 48.8712; anchorLng = 2.7785; }
+  else if (/哈修塔特/.test(hint)) { anchorLat = 47.5635; anchorLng = 13.6525; }
+  else if (/國王湖/.test(hint)) { anchorLat = 47.5665; anchorLng = 12.9810; }
 
   const local = [];
   const transit = [];
   all.forEach(item => {
-    // On D5 (London LGW -> Barcelona BCN), keep BCN stops in focus
-    if (targetDay.label === "D5" && item.ev.lat > 48) {
+    // On London LGW -> Barcelona BCN flight day, keep BCN stops in focus
+    if (targetDay.cityClass === "bcn" && item.ev.lat > 48) {
       transit.push(item);
       return;
     }
@@ -824,6 +835,65 @@ function renderGeoSvgMap(day, hotel, focusHotelOnly = false) {
   const { local, transit } = partitionDayStops(targetDay, targetHotel);
   const showHotel = targetHotel && targetHotel.lat && targetHotel.lng && (focusHotelOnly || !local.length || haversineM(local[0].ev.lat, local[0].ev.lng, targetHotel.lat, targetHotel.lng) <= 35000);
   const isWideSuburbDay = isAirportDepartDay(targetDay) && !focusHotelOnly;
+  const isDark = document.documentElement.dataset.theme === "dark";
+
+  const P = isDark ? {
+    paper: "#0E1A26",
+    grid: "#18293A",
+    frame: "#2A4158",
+    ink: "#F2ECE1",
+    inkSoft: "#9FB0C2",
+    labelFill: "#152434",
+    labelStroke: "#31485F",
+    riverFill: "#17324A",
+    riverStroke: "#3C6C92",
+    riverText: "#8EB8D8",
+    aveFill: "#1A2D40",
+    transitBg: "#1A2B3D",
+    transitStroke: "#3B5269",
+    transitText: "#E5C68D",
+    hotelColor: "#D96859",
+    hotelFill: "#2B181B",
+    hotelText: "#F2B8B5",
+    martFill: "#282217",
+    martStroke: "#D4B475",
+    martText: "#E5C68D",
+    wpFill: "#27171B",
+    wpStroke: "#D96859",
+    wpText: "#F2B8B5",
+    routeHalo: "#0E1A26",
+    compassBg: "#142333",
+    compassSouth: "#4B6178",
+    scaleBg: "rgba(14, 26, 38, 0.90)"
+  } : {
+    paper: "#FAF6EE",
+    grid: "#ECE3D3",
+    frame: "#D2C4AF",
+    ink: "#1C2E40",
+    inkSoft: "#5B6876",
+    labelFill: "#FFFFFF",
+    labelStroke: "#C7BCAE",
+    riverFill: "#D3E4EE",
+    riverStroke: "#7FA3B8",
+    riverText: "#486B80",
+    aveFill: "#EAE0D0",
+    transitBg: "#F5ECE0",
+    transitStroke: "#D9C5A9",
+    transitText: "#7A4F22",
+    hotelColor: "#9E2F3A",
+    hotelFill: "#FBECEE",
+    hotelText: "#8B2430",
+    martFill: "#FAF0D7",
+    martStroke: "#B4822A",
+    martText: "#6E4B10",
+    wpFill: "#FFF5F6",
+    wpStroke: "#B84754",
+    wpText: "#8B2430",
+    routeHalo: "#FAF6EE",
+    compassBg: "#FAF6EE",
+    compassSouth: "#B9AF9F",
+    scaleBg: "rgba(250, 246, 238, 0.92)"
+  };
 
   // Collect all geographic points to frame the true-scale bounding box
   const framePts = [];
@@ -845,20 +915,18 @@ function renderGeoSvgMap(day, hotel, focusHotelOnly = false) {
   const centerLng = (minLng + maxLng) / 2;
   const cosLat = Math.cos((centerLat * Math.PI) / 180);
 
-  // Ensure a minimum span (~380m) so single-neighborhood maps don't over-magnify
   let spanLat = Math.max(maxLat - minLat, 0.0036);
   let spanLng = Math.max(maxLng - minLng, 0.0036 / cosLat);
 
-  const topPad = transit.length ? 84 : 52;
-  const botPad = 54, sidePad = 68;
+  const topPad = transit.length ? 82 : 52;
+  const botPad = 56, sidePad = 68;
   const drawW = W - sidePad * 2;
   const drawH = H - topPad - botPad;
 
-  // True Equirectangular aspect ratio lock (1 meter North == 1 meter East on screen!)
   const metersPerDegLat = 111320;
   const metersPerDegLng = 111320 * cosLat;
-  const widthM = spanLng * metersPerDegLng * 1.28;
-  const heightM = spanLat * metersPerDegLat * 1.28;
+  const widthM = spanLng * metersPerDegLng * 1.30;
+  const heightM = spanLat * metersPerDegLat * 1.30;
   const pxPerMeter = Math.min(drawW / widthM, drawH / heightM);
 
   const midX = sidePad + drawW / 2;
@@ -872,47 +940,91 @@ function renderGeoSvgMap(day, hotel, focusHotelOnly = false) {
       Math.round((midY - dyM * pxPerMeter) * 10) / 10
     ];
   }
+  function smoothPath(pts) {
+    if (!pts.length) return "";
+    if (pts.length === 1) return `M ${pts[0][0]} ${pts[0][1]}`;
+    if (pts.length === 2) return `M ${pts[0][0]} ${pts[0][1]} L ${pts[1][0]} ${pts[1][1]}`;
+    let d = `M ${pts[0][0]} ${pts[0][1]}`;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const mx = Math.round(((pts[i][0] + pts[i + 1][0]) / 2) * 10) / 10;
+      const my = Math.round(((pts[i][1] + pts[i + 1][1]) / 2) * 10) / 10;
+      d += ` Q ${pts[i][0]} ${pts[i][1]} ${mx} ${my}`;
+    }
+    const last = pts[pts.length - 1];
+    d += ` L ${last[0]} ${last[1]}`;
+    return d;
+  }
 
-  // 1. Project true geographic river / coastline / avenues
+  // 1. Project true geographic river / lake / coastline / avenues
   let geoBg = "";
-  const feat = isHallstattDay(targetDay) ? {
-    riverName: "Hallstätter See 哈修塔特湖",
-    riverColor: "#C5E8FA",
-    riverStroke: "#5899D2",
-    river: [[47.5730, 13.6550], [47.5655, 13.6525], [47.5620, 13.6520], [47.5565, 13.6560], [47.5515, 13.6615]]
-  } : GEO_FEATURES[targetDay.cityClass];
+  const hint = dayTopicHint(targetDay);
+  let feat = GEO_FEATURES[targetDay.cityClass];
+  if (/哈修塔特/.test(hint)) {
+    feat = {
+      riverName: "Hallstätter See 哈修塔特湖",
+      river: [[47.5730, 13.6550], [47.5655, 13.6525], [47.5620, 13.6520], [47.5565, 13.6560], [47.5515, 13.6615]]
+    };
+  } else if (/國王湖/.test(hint)) {
+    feat = {
+      riverName: "Königssee 國王湖",
+      river: [[47.5920, 12.9890], [47.5750, 12.9830], [47.5580, 12.9760], [47.5420, 12.9710], [47.5260, 12.9790]]
+    };
+  } else if (/牛津/.test(hint)) {
+    feat = {
+      riverName: "River Thames & Cherwell",
+      river: [[51.7600, -1.2460], [51.7520, -1.2480], [51.7460, -1.2530], [51.7450, -1.2620]]
+    };
+  } else if (/聖米歇爾山/.test(hint) || (targetDay.cityClass === "par" && /近郊/.test(hint))) {
+    feat = {
+      riverName: "Baie du Mont-Saint-Michel 聖米歇爾灣",
+      river: [[48.6400, -1.5350], [48.6365, -1.5120], [48.6350, -1.4900]]
+    };
+  } else if (/聖山|蒙特塞拉特/.test(hint)) {
+    feat = {
+      ridgeName: "Montserrat 聖山稜線",
+      ridge: [[41.6020, 1.8250], [41.5945, 1.8365], [41.5915, 1.8445], [41.5860, 1.8550]]
+    };
+  }
+
   if (feat && feat.river) {
     const rPts = feat.river.map(([la, ln]) => project(la, ln));
-    const dStr = rPts.map((p, i) => (i === 0 ? `M ${p[0]} ${p[1]}` : `L ${p[0]} ${p[1]}`)).join(" ");
-    // Find a visible point along the river for the label
-    const vis = rPts.find(p => p[0] > 70 && p[0] < W - 90 && p[1] > topPad + 15 && p[1] < H - botPad - 15) || rPts[Math.floor(rPts.length / 2)];
+    const dStr = smoothPath(rPts);
+    const vis = rPts.find(p => p[0] > 76 && p[0] < W - 96 && p[1] > topPad + 16 && p[1] < H - botPad - 16) || rPts[Math.floor(rPts.length / 2)];
     geoBg += `
-      <path d="${dStr}" stroke="${feat.riverColor}" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.75"/>
-      <path d="${dStr}" stroke="${feat.riverStroke}" stroke-width="2" stroke-dasharray="6 6" stroke-linecap="round" fill="none" opacity="0.85"/>
-      ${vis ? `<text x="${vis[0]}" y="${vis[1] + 4}" text-anchor="middle" fill="#3B6E8C" font-size="10.5" font-weight="900" opacity="0.85">${esc(feat.riverName)}</text>` : ""}`;
+      <path d="${dStr}" stroke="${P.riverFill}" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.82"/>
+      <path d="${dStr}" stroke="${P.riverStroke}" stroke-width="1.4" stroke-dasharray="5 5" stroke-linecap="round" fill="none" opacity="0.85"/>
+      ${vis ? `<text x="${vis[0]}" y="${vis[1] + 4}" text-anchor="middle" fill="${P.riverText}" font-size="10" font-weight="800" letter-spacing="0.04em" opacity="0.92">${esc(feat.riverName)}</text>` : ""}`;
+  }
+  if (feat && feat.ridge) {
+    const rgPts = feat.ridge.map(([la, ln]) => project(la, ln));
+    const dStr = smoothPath(rgPts);
+    const vis = rgPts[Math.floor(rgPts.length / 2)];
+    geoBg += `
+      <path d="${dStr}" stroke="${P.aveFill}" stroke-width="14" stroke-linecap="round" fill="none" opacity="0.75"/>
+      <path d="${dStr}" stroke="${P.inkSoft}" stroke-width="1.2" stroke-dasharray="3 5" stroke-linecap="round" fill="none" opacity="0.55"/>
+      ${vis ? `<text x="${vis[0]}" y="${vis[1] - 10}" text-anchor="middle" fill="${P.inkSoft}" font-size="10" font-weight="700" opacity="0.9">${esc(feat.ridgeName)}</text>` : ""}`;
   }
   if (feat && feat.avenues) {
     feat.avenues.forEach(av => {
       const aPts = av.pts.map(([la, ln]) => project(la, ln));
-      const dStr = aPts.map((p, i) => (i === 0 ? `M ${p[0]} ${p[1]}` : `L ${p[0]} ${p[1]}`)).join(" ");
-      geoBg += `<path d="${dStr}" stroke="#EFE0CE" stroke-width="8" stroke-linecap="round" fill="none" opacity="0.85"/>`;
+      const dStr = smoothPath(aPts);
+      geoBg += `<path d="${dStr}" stroke="${P.aveFill}" stroke-width="6.5" stroke-linecap="round" fill="none" opacity="0.8"/>`;
     });
   }
 
-  // 2. Group local stops within 42m (or 450m on D3/D15 wide suburb/airport route) so identical locations merge into one badge
+  // 2. Group local stops within 42m (or 450m on wide airport route)
   const mergeRadiusM = isWideSuburbDay ? 450 : 42;
   const stopGroups = [];
   const routePolyPts = [];
-  const d1Waypoints = targetDay.label === "D1" ? [
-    { lat: 51.5095, lng: -0.0985, label: "千禧橋", move: "過橋往南岸" },
-    { lat: 51.5055, lng: -0.0905, label: "Borough Market 午餐", move: "河岸步行" },
-    { lat: 51.5079, lng: -0.0877, label: "倫敦橋 London Bridge", move: "步行過橋" }
-  ] : [];
   local.forEach(({ ev, idx }) => {
-    if (targetDay.label === "D1" && idx === 4) {
-      d1Waypoints.forEach(wp => {
+    if (/聖保羅.*千禧橋/.test(ev.title || "")) {
+      [
+        { lat: 51.5095, lng: -0.0985, label: "千禧橋", move: "過橋往南岸" },
+        { lat: 51.5055, lng: -0.0905, label: "Borough Market", move: "河岸步行" },
+        { lat: 51.5079, lng: -0.0877, label: "倫敦橋", move: "步行過橋" }
+      ].forEach(wp => {
         const [wx, wy] = project(wp.lat, wp.lng);
-        routePolyPts.push({ x: wx, y: wy, ev: { move: wp.move }, idx: -1, isWp: true, wp });
+        routePolyPts.push({ x: wx, y: wy, ev: { move: wp.move }, idx, isWp: true, wp });
       });
     }
     const [px, py] = project(ev.lat, ev.lng);
@@ -926,53 +1038,71 @@ function renderGeoSvgMap(day, hotel, focusHotelOnly = false) {
     }
   });
 
-  // 3. Build true geographic route polyline + directional arrows + segment distance/move badges
-  const CITY_HEX = { lon: "#E0485A", bcn: "#F26B3A", par: "#5B66E2", bud: "#1E7A66", vie: "#C47A1C", szg: "#2F75B5", prg: "#B9465D", ck: "#9E342D", night: "#374164", tpe: "#143451" };
-  const strokeColor = CITY_HEX[targetDay.cityClass] || "#5B66E2";
+  // 3. Build editorial ink route polyline + directional chevrons (defer move pills until after stop labels)
+  function estTextW(str, px = 10.5) {
+    let w = 0;
+    for (const ch of String(str || "")) {
+      w += /[\u0000-\u007F]/.test(ch) ? px * 0.62 : px * 1.04;
+    }
+    return w;
+  }
+  const CITY_HEX = isDark
+    ? { lon: "#E06D78", bcn: "#E58B5B", par: "#6E98D4", bud: "#4DB89E", vie: "#D9A952", szg: "#64A3D4", prg: "#D46E82", ck: "#D9756B", night: "#8EA4C8", tpe: "#8FB3D9" }
+    : { lon: "#9E2F3A", bcn: "#B85A2B", par: "#2B4A78", bud: "#1F6858", vie: "#9A6B22", szg: "#2B5B7C", prg: "#8E3446", ck: "#8A312A", night: "#2B3F5E", tpe: "#143451" };
+  const strokeColor = CITY_HEX[targetDay.cityClass] || "#2B4A78";
   let routeSvg = "";
   let segLabelsSvg = "";
+  const segCandidates = [];
   if (realMapLayers.route && routePolyPts.length > 1 && !focusHotelOnly) {
     const dRoute = routePolyPts.map((p, i) => (i === 0 ? `M ${p.x} ${p.y}` : `L ${p.x} ${p.y}`)).join(" ");
     routeSvg = `
-      <path d="${dRoute}" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-      <path d="${dRoute}" stroke="${strokeColor}" stroke-width="3.5" stroke-dasharray="7 6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
+      <path d="${dRoute}" stroke="${P.routeHalo}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <path d="${dRoute}" stroke="${strokeColor}" stroke-width="2.4" stroke-dasharray="6 5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
 
     routePolyPts.forEach((p, i) => {
       if (i === 0) return;
       const prev = routePolyPts[i - 1];
-      const distPx = Math.hypot(p.x - prev.x, p.y - prev.y);
-      if (distPx < 58) return; // only label segments long enough to be clean
-      const mx = Math.round((prev.x + p.x) / 2);
-      const my = Math.round((prev.y + p.y) / 2);
-      const moveTxt = p.ev.move || "";
-      if (moveTxt) {
-        const bw = Math.max(54, moveTxt.length * 9.5 + 14);
-        segLabelsSvg += `
-          <g transform="translate(${mx}, ${my})">
-            <rect x="${-bw / 2}" y="-9" width="${bw}" height="18" rx="9" fill="#FFFDF9" stroke="#DFC3A8" stroke-width="1.3"/>
-            <text x="0" y="3.5" text-anchor="middle" fill="#8C583A" font-size="9.5" font-weight="800">${esc(moveTxt)}</text>
-          </g>`;
+      const dx = p.x - prev.x, dy = p.y - prev.y;
+      const distPx = Math.hypot(dx, dy);
+      if (distPx >= 32) {
+        const ang = Math.atan2(dy, dx) * (180 / Math.PI);
+        const t = distPx >= 72 ? 0.25 : 0.5;
+        const ax = Math.round((prev.x + dx * t) * 10) / 10;
+        const ay = Math.round((prev.y + dy * t) * 10) / 10;
+        routeSvg += `<path d="M -3.5 -3.2 L 3.5 0 L -3.5 3.2" transform="translate(${ax}, ${ay}) rotate(${ang.toFixed(1)})" stroke="${strokeColor}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
+      }
+      if (distPx >= 72 && p.ev.move) {
+        const mx = Math.round((prev.x + p.x) / 2);
+        const my = Math.round((prev.y + p.y) / 2);
+        const moveTxt = String(p.ev.move).slice(0, 10);
+        const bw = Math.max(50, Math.ceil(estTextW(moveTxt, 9.5) + 16));
+        segCandidates.push({ mx, my, moveTxt, bw });
       }
     });
   }
 
-  // 4. Label collision-avoidance solver: pin dot stays at exact (x, y), label pill is placed at best non-overlapping offset
-  const occupiedBoxes = [];
+  // 4. Label collision-avoidance solver
+  const occupiedBoxes = [
+    { x1: W - 64, y1: 16, x2: W - 20, y2: 60 } // Compass rose
+  ];
   function placeLabelBox(px, py, w, h, preferDir = 0) {
-    // Candidate offsets around the true pin coordinate (px, py)
     const candidates = [
-      { dx: 0, dy: -26 },     // top
-      { dx: 0, dy: 28 },      // bottom
-      { dx: w / 2 + 16, dy: 4 },  // right
-      { dx: -w / 2 - 16, dy: 4 }, // left
-      { dx: w / 2 + 12, dy: -20 }, // top-right
-      { dx: -w / 2 - 12, dy: -20 },// top-left
-      { dx: w / 2 + 12, dy: 22 },  // bottom-right
-      { dx: -w / 2 - 12, dy: 22 }, // bottom-left
-      { dx: 0, dy: -46 },     // higher top
-      { dx: 0, dy: 48 }       // lower bottom
+      { dx: 0, dy: -28 },
+      { dx: 0, dy: 30 },
+      { dx: w / 2 + 18, dy: 4 },
+      { dx: -w / 2 - 18, dy: 4 },
+      { dx: w / 2 + 14, dy: -22 },
+      { dx: -w / 2 - 14, dy: -22 },
+      { dx: w / 2 + 14, dy: 24 },
+      { dx: -w / 2 - 14, dy: 24 },
+      { dx: w / 2 + 24, dy: -16 },
+      { dx: -w / 2 - 24, dy: -16 },
+      { dx: w / 2 + 24, dy: 20 },
+      { dx: -w / 2 - 24, dy: 20 },
+      { dx: 0, dy: -48 },
+      { dx: 0, dy: 50 }
     ];
-    const ordered = [...candidates.slice(preferDir), ...candidates.slice(0, preferDir)];
+    const ordered = [...candidates.slice(preferDir % candidates.length), ...candidates.slice(0, preferDir % candidates.length)];
     let best = ordered[0];
     let minPenalty = Infinity;
 
@@ -981,10 +1111,10 @@ function renderGeoSvgMap(day, hotel, focusHotelOnly = false) {
       const cy = py + c.dy;
       const box = { x1: cx - w / 2 - 3, y1: cy - h / 2 - 2, x2: cx + w / 2 + 3, y2: cy + h / 2 + 2 };
       let penalty = 0;
-      if (box.x1 < 8) penalty += (8 - box.x1) * 5;
-      if (box.x2 > W - 8) penalty += (box.x2 - (W - 8)) * 5;
-      if (box.y1 < topPad - 10) penalty += (topPad - 10 - box.y1) * 5;
-      if (box.y2 > H - 36) penalty += (box.y2 - (H - 36)) * 5;
+      if (box.x1 < 14) penalty += (14 - box.x1) * 5;
+      if (box.x2 > W - 14) penalty += (box.x2 - (W - 14)) * 5;
+      if (box.y1 < topPad - 8) penalty += (topPad - 8 - box.y1) * 5;
+      if (box.y2 > H - 40) penalty += (box.y2 - (H - 40)) * 5;
       for (const ob of occupiedBoxes) {
         const ox = Math.max(0, Math.min(box.x2, ob.x2) - Math.max(box.x1, ob.x1));
         const oy = Math.max(0, Math.min(box.y2, ob.y2) - Math.max(box.y1, ob.y1));
@@ -996,113 +1126,148 @@ function renderGeoSvgMap(day, hotel, focusHotelOnly = false) {
         if (penalty === 0) break;
       }
     }
-    const finalX = Math.max(w / 2 + 6, Math.min(W - w / 2 - 6, Math.round(px + best.dx)));
-    const finalY = Math.max(topPad - 4, Math.min(H - 38, Math.round(py + best.dy)));
-    occupiedBoxes.push({ x1: finalX - w / 2 - 2, y1: finalY - h / 2 - 2, x2: finalX + w / 2 + 2, y2: finalY + h / 2 + 2 });
+    const finalX = Math.max(w / 2 + 14, Math.min(W - w / 2 - 14, Math.round(px + best.dx)));
+    const finalY = Math.max(topPad - 2, Math.min(H - 42, Math.round(py + best.dy)));
+    occupiedBoxes.push({ x1: finalX - w / 2 - 3, y1: finalY - h / 2 - 2, x2: finalX + w / 2 + 3, y2: finalY + h / 2 + 2 });
     return [finalX, finalY];
   }
 
-  // Reserve pin circles first so labels don't cover other pins
-  stopGroups.forEach(g => occupiedBoxes.push({ x1: g.x - 16, y1: g.y - 16, x2: g.x + 16, y2: g.y + 16 }));
+  // Pre-reserve all pin badges, waypoint dots, hotel pin, and supermarket dots before placing any labels
+  stopGroups.forEach(g => {
+    const bwPin = g.nums.join("·").length > 2 ? 32 : 24;
+    occupiedBoxes.push({ x1: g.x - bwPin / 2 - 5, y1: g.y - 16, x2: g.x + bwPin / 2 + 5, y2: g.y + 16 });
+  });
+  routePolyPts.filter(p => p.isWp).forEach(p => {
+    occupiedBoxes.push({ x1: p.x - 11, y1: p.y - 11, x2: p.x + 11, y2: p.y + 11 });
+  });
+  if (showHotel) {
+    const [hx, hy] = project(targetHotel.lat, targetHotel.lng);
+    occupiedBoxes.push({ x1: hx - 18, y1: hy - 18, x2: hx + 18, y2: hy + 18 });
+  }
+  if (realMapLayers.marts && showHotel && targetHotel.supermarkets && !isWideSuburbDay) {
+    targetHotel.supermarkets.forEach(m => {
+      if (!m.lat || !m.lng) return;
+      const [mx, my] = project(m.lat, m.lng);
+      occupiedBoxes.push({ x1: mx - 13, y1: my - 13, x2: mx + 13, y2: my + 13 });
+    });
+  }
 
-  // 5. Render Hotel Pin (True coordinate)
+  // 5. Render Hotel Pin
   let hotelSvg = "";
   if (showHotel) {
     const [hx, hy] = project(targetHotel.lat, targetHotel.lng);
-    occupiedBoxes.push({ x1: hx - 16, y1: hy - 16, x2: hx + 16, y2: hy + 16 });
     const hText = targetHotel.isDraft ? "H 建議住區" : "H 今晚住宿";
-    const hw = 78;
+    const hw = Math.max(78, Math.ceil(estTextW(hText, 10.2) + 18));
     const [hlx, hly] = placeLabelBox(hx, hy, hw, 20, 1);
     hotelSvg = `
       <g class="svg-map-node" onclick="zoomMapToHotel(event)">
-        <line x1="${hx}" y1="${hy}" x2="${hlx}" y2="${hly}" stroke="#E0485A" stroke-width="1.5" stroke-dasharray="2 2"/>
-        <circle cx="${hx}" cy="${hy}" r="14" fill="#E0485A" stroke="#3B2D28" stroke-width="2.2"/>
-        <text x="${hx}" y="${hy + 4.5}" text-anchor="middle" fill="#FFFFFF" font-size="12" font-weight="900">H</text>
+        <line x1="${hx}" y1="${hy}" x2="${hlx}" y2="${hly}" stroke="${P.hotelColor}" stroke-width="1.2" stroke-dasharray="2 2"/>
+        <circle cx="${hx}" cy="${hy}" r="12.5" fill="${P.hotelColor}" stroke="${P.paper}" stroke-width="2"/>
+        <text x="${hx}" y="${hy + 4.2}" text-anchor="middle" fill="#FFFFFF" font-size="11.5" font-weight="800">H</text>
         <g transform="translate(${hlx}, ${hly})">
-          <rect x="${-hw / 2}" y="-10" width="${hw}" height="20" rx="10" fill="#FFE6EB" stroke="#3B2D28" stroke-width="1.6"/>
-          <text x="0" y="4" text-anchor="middle" fill="#A61E34" font-size="10.5" font-weight="900">${hText}</text>
+          <rect x="${-hw / 2}" y="-10" width="${hw}" height="20" rx="10" fill="${P.hotelFill}" stroke="${P.hotelColor}" stroke-width="1.1"/>
+          <text x="0" y="3.8" text-anchor="middle" fill="${P.hotelText}" font-size="10.2" font-weight="800">${hText}</text>
         </g>
       </g>`;
   }
 
-  // 6. Render Supermarkets (True coordinates)
+  // 6. Render Supermarkets
   let martsSvg = "";
   if (realMapLayers.marts && showHotel && targetHotel.supermarkets && !isWideSuburbDay) {
     targetHotel.supermarkets.forEach((m, mi) => {
       if (!m.lat || !m.lng) return;
       const [mx, my] = project(m.lat, m.lng);
-      occupiedBoxes.push({ x1: mx - 12, y1: my - 12, x2: mx + 12, y2: my + 12 });
       const sName = shortMartName(m.name);
       const walkMin = shortMartWalk(m.walk);
       const lbl = `${sName} (${walkMin})`;
-      const mw = Math.max(76, lbl.length * 8.5 + 16);
+      const mw = Math.max(76, Math.ceil(estTextW(lbl, 10) + 18));
       const [mlx, mly] = placeLabelBox(mx, my, mw, 19, (mi % 4) + 2);
       martsSvg += `
         <g class="svg-map-node" onclick="window.open('${mapUrl(m.mapq || m.addr)}','_blank')">
-          <line x1="${mx}" y1="${my}" x2="${mlx}" y2="${mly}" stroke="#B87D14" stroke-width="1.3" stroke-dasharray="2 2"/>
-          <circle cx="${mx}" cy="${my}" r="10.5" fill="#FFE29A" stroke="#3B2D28" stroke-width="1.8"/>
-          <circle cx="${mx}" cy="${my}" r="4" fill="#FF7B54"/>
+          <line x1="${mx}" y1="${my}" x2="${mlx}" y2="${mly}" stroke="${P.martStroke}" stroke-width="1.1" stroke-dasharray="2 2"/>
+          <circle cx="${mx}" cy="${my}" r="8.5" fill="${P.martFill}" stroke="${P.martStroke}" stroke-width="1.4"/>
+          <circle cx="${mx}" cy="${my}" r="3" fill="${P.martStroke}"/>
           <g transform="translate(${mlx}, ${mly})">
-            <rect x="${-mw / 2}" y="-9.5" width="${mw}" height="19" rx="9.5" fill="#FFF6D6" stroke="#3B2D28" stroke-width="1.4"/>
-            <text x="0" y="3.5" text-anchor="middle" fill="#5C3D00" font-size="10" font-weight="900">${esc(lbl)}</text>
+            <rect x="${-mw / 2}" y="-9.5" width="${mw}" height="19" rx="9.5" fill="${P.martFill}" stroke="${P.martStroke}" stroke-width="1.1"/>
+            <text x="0" y="3.5" text-anchor="middle" fill="${P.martText}" font-size="10" font-weight="800">${esc(lbl)}</text>
           </g>
         </g>`;
     });
   }
 
-  // 7. Render Stop Nodes (True coordinates)
+  // 7. Render Stop Nodes
   let stopsSvg = "";
   if (realMapLayers.route && !focusHotelOnly) {
     stopGroups.forEach((g, gi) => {
       const numStr = g.nums.join("·");
       const firstEv = g.evs[0].ev;
       const firstIdx = g.evs[0].idx;
-      const label = firstEv.short || firstEv.title.slice(0, 8);
+      const cleanTitle = String(firstEv.title || "").replace(/^【[^】]+】\s*/, "");
+      const label = firstEv.short || cleanTitle.slice(0, 8);
       const timeShort = (firstEv.time || "").split("–")[0].trim();
       const fullLbl = (timeShort && !label.startsWith(timeShort)) ? `${timeShort} ${label}` : label;
-      const lw = Math.max(88, fullLbl.length * 9.5 + 18);
+      const lw = Math.max(84, Math.ceil(estTextW(fullLbl, 10.5) + 18));
       const [lx, ly] = placeLabelBox(g.x, g.y, lw, 22, gi % 4);
-      const badgeW = numStr.length > 2 ? 34 : 26;
+      const badgeW = numStr.length > 2 ? 32 : 24;
       stopsSvg += `
         <g class="svg-map-node" onclick="jumpToEventFromMap(${firstIdx}, event)" role="button" tabindex="0">
-          <line x1="${g.x}" y1="${g.y}" x2="${lx}" y2="${ly}" stroke="#3B2D28" stroke-width="1.6"/>
-          <rect x="${g.x - badgeW / 2}" y="${g.y - 13}" width="${badgeW}" height="26" rx="13" fill="${strokeColor}" stroke="#3B2D28" stroke-width="2.2"/>
-          <text x="${g.x}" y="${g.y + 4.5}" text-anchor="middle" fill="#FFFFFF" font-size="11.5" font-weight="900">${esc(numStr)}</text>
+          <line x1="${g.x}" y1="${g.y}" x2="${lx}" y2="${ly}" stroke="${P.labelStroke}" stroke-width="1.2"/>
+          <rect x="${g.x - badgeW / 2}" y="${g.y - 12}" width="${badgeW}" height="24" rx="12" fill="${strokeColor}" stroke="${P.paper}" stroke-width="2"/>
+          <text x="${g.x}" y="${g.y + 4}" text-anchor="middle" fill="#FFFFFF" font-size="11" font-weight="800">${esc(numStr)}</text>
           <g transform="translate(${lx}, ${ly})">
-            <rect x="${-lw / 2}" y="-11" width="${lw}" height="22" rx="11" fill="#FFFFFF" stroke="#3B2D28" stroke-width="1.7"/>
-            <text x="0" y="4" text-anchor="middle" fill="#3B2D28" font-size="10.8" font-weight="900">${esc(fullLbl)}</text>
+            <rect x="${-lw / 2}" y="-11" width="${lw}" height="22" rx="11" fill="${P.labelFill}" stroke="${P.labelStroke}" stroke-width="1.2"/>
+            <text x="0" y="3.8" text-anchor="middle" fill="${P.ink}" font-size="10.5" font-weight="700">${esc(fullLbl)}</text>
           </g>
         </g>`;
     });
     routePolyPts.filter(p => p.isWp).forEach((p, wi) => {
-      const lbl = `5-${wi + 1} ${p.wp.label}`;
-      const lw = Math.max(82, lbl.length * 9 + 16);
+      const lbl = `${p.idx + 1}-${wi + 1} ${p.wp.label}`;
+      const lw = Math.max(80, Math.ceil(estTextW(lbl, 10) + 18));
       const [lx, ly] = placeLabelBox(p.x, p.y, lw, 20, (wi + 1) % 4);
       stopsSvg += `
-        <g class="svg-map-node" onclick="jumpToEventFromMap(4, event)" role="button" tabindex="0">
-          <line x1="${p.x}" y1="${p.y}" x2="${lx}" y2="${ly}" stroke="#E0485A" stroke-width="1.4" stroke-dasharray="2 2"/>
-          <circle cx="${p.x}" cy="${p.y}" r="8" fill="#FFF0F2" stroke="#E0485A" stroke-width="2.2"/>
-          <circle cx="${p.x}" cy="${p.y}" r="3.5" fill="#E0485A"/>
+        <g class="svg-map-node" onclick="jumpToEventFromMap(${p.idx}, event)" role="button" tabindex="0">
+          <line x1="${p.x}" y1="${p.y}" x2="${lx}" y2="${ly}" stroke="${P.wpStroke}" stroke-width="1.1" stroke-dasharray="2 2"/>
+          <circle cx="${p.x}" cy="${p.y}" r="6.5" fill="${P.wpFill}" stroke="${P.wpStroke}" stroke-width="1.6"/>
+          <circle cx="${p.x}" cy="${p.y}" r="2.5" fill="${P.wpStroke}"/>
           <g transform="translate(${lx}, ${ly})">
-            <rect x="${-lw / 2}" y="-10" width="${lw}" height="20" rx="10" fill="#FFF5F6" stroke="#E0485A" stroke-width="1.5"/>
-            <text x="0" y="3.8" text-anchor="middle" fill="#9E2031" font-size="10" font-weight="900">${esc(lbl)}</text>
+            <rect x="${-lw / 2}" y="-10" width="${lw}" height="20" rx="10" fill="${P.wpFill}" stroke="${P.wpStroke}" stroke-width="1"/>
+            <text x="0" y="3.5" text-anchor="middle" fill="${P.wpText}" font-size="10" font-weight="700">${esc(lbl)}</text>
           </g>
         </g>`;
     });
   }
 
-  // 8. Top Transit Banner if day has out-of-city flights / high-speed rail
+  // 7b. Render Segment Move Pills ONLY where completely clear of all occupied boxes
+  segCandidates.forEach(({ mx, my, moveTxt, bw }) => {
+    const box = { x1: mx - bw / 2 - 3, y1: my - 11, x2: mx + bw / 2 + 3, y2: my + 11 };
+    if (box.x1 < 14 || box.x2 > W - 14 || box.y1 < topPad - 4 || box.y2 > H - 40) return;
+    const collides = occupiedBoxes.some(ob =>
+      Math.max(0, Math.min(box.x2, ob.x2) - Math.max(box.x1, ob.x1)) > 0 &&
+      Math.max(0, Math.min(box.y2, ob.y2) - Math.max(box.y1, ob.y1)) > 0
+    );
+    if (collides) return;
+    occupiedBoxes.push(box);
+    segLabelsSvg += `
+      <g transform="translate(${mx}, ${my})">
+        <rect x="${-bw / 2}" y="-9" width="${bw}" height="18" rx="9" fill="${P.paper}" stroke="${P.frame}" stroke-width="1"/>
+        <text x="0" y="3.2" text-anchor="middle" fill="${P.inkSoft}" font-size="9.5" font-weight="700">${esc(moveTxt)}</text>
+      </g>`;
+  });
+
+  // 8. Top Transit Banner
   let transitBanner = "";
   if (transit.length) {
-    const tStr = transit.map(t => `(${t.idx + 1}) ${t.ev.short || t.ev.title.slice(0, 8)}`).join(" · ");
+    const tStr = transit.map(t => `(${t.idx + 1}) ${t.ev.short || String(t.ev.title || "").slice(0, 8)}`).join(" · ");
+    const fullBanner = `跨城移動：${tStr} › 下方為市區比例動線`;
+    const clipped = fullBanner.length > 44 ? fullBanner.slice(0, 43) + "…" : fullBanner;
     transitBanner = `
-      <g transform="translate(14, 12)">
-        <rect x="0" y="0" width="${W - 92}" height="30" rx="15" fill="#FFF3E6" stroke="#E8CBB1" stroke-width="1.5"/>
-        <text x="14" y="19" fill="#B8532A" font-size="11" font-weight="900">抵達／跨城起點：${esc(tStr)} › 進入下方市區真實比例地圖</text>
+      <g transform="translate(18, 16)">
+        <rect x="0" y="0" width="${W - 102}" height="28" rx="14" fill="${P.transitBg}" stroke="${P.transitStroke}" stroke-width="1"/>
+        <text x="12" y="18" fill="${P.transitText}" font-size="10.8" font-weight="700">${esc(clipped)}</text>
       </g>`;
   }
 
-  // 9. True North Compass Rose & True Metric Scale Bar
+  // 9. Editorial Compass Rose & Metric Scale Bar
   const rawScaleM = 90 / pxPerMeter;
   const niceScales = [50, 100, 200, 300, 500, 1000, 2000, 3000, 5000, 10000];
   const scaleM = niceScales.reduce((a, b) => Math.abs(b - rawScaleM) < Math.abs(a - rawScaleM) ? b : a, 200);
@@ -1110,31 +1275,40 @@ function renderGeoSvgMap(day, hotel, focusHotelOnly = false) {
   const scaleTxt = scaleM >= 1000 ? (scaleM / 1000) + " km" : scaleM + " m";
 
   const compassAndScale = `
-    <g transform="translate(${W - 42}, 34)" aria-label="指北針">
-      <circle cx="0" cy="0" r="20" fill="#FFFDF9" stroke="#3B2D28" stroke-width="1.8"/>
-      <polygon points="0,-14 -5,2 0,-2 5,2" fill="#E0485A"/>
-      <polygon points="0,14 -4,2 0,5 4,2" fill="#C9B8AA"/>
-      <text x="0" y="-16" text-anchor="middle" fill="#3B2D28" font-size="9.5" font-weight="900">N 北</text>
+    <g transform="translate(${W - 42}, 38)" aria-label="指北針">
+      <circle cx="0" cy="0" r="18" fill="${P.compassBg}" stroke="${P.frame}" stroke-width="1.2"/>
+      <polygon points="0,-12 -4,1 0,-2 4,1" fill="${P.hotelColor}"/>
+      <polygon points="0,12 -3.5,1 0,3.5 3.5,1" fill="${P.compassSouth}"/>
+      <text x="0" y="-13.5" text-anchor="middle" fill="${P.ink}" font-size="8.5" font-weight="800" letter-spacing="0.06em">N</text>
     </g>
-    <g transform="translate(${W - scalePx - 24}, ${H - 22})" aria-label="真實比例尺">
-      <rect x="-8" y="-14" width="${scalePx + 16}" height="22" rx="8" fill="rgba(255,253,249,0.92)" stroke="#E5D0BC" stroke-width="1.2"/>
-      <line x1="0" y1="2" x2="${scalePx}" y2="2" stroke="#3B2D28" stroke-width="2.2"/>
-      <line x1="0" y1="-3" x2="0" y2="5" stroke="#3B2D28" stroke-width="2.2"/>
-      <line x1="${scalePx}" y1="-3" x2="${scalePx}" y2="5" stroke="#3B2D28" stroke-width="2.2"/>
-      <text x="${scalePx / 2}" y="-3" text-anchor="middle" fill="#3B2D28" font-size="10" font-weight="900">真實比例尺 ${scaleTxt}</text>
+    <g transform="translate(${W - scalePx - 28}, ${H - 22})" aria-label="真實比例尺">
+      <rect x="-8" y="-14" width="${scalePx + 16}" height="21" rx="7" fill="${P.scaleBg}" stroke="${P.frame}" stroke-width="0.9"/>
+      <line x1="0" y1="2" x2="${scalePx}" y2="2" stroke="${P.ink}" stroke-width="1.6"/>
+      <line x1="0" y1="-2" x2="0" y2="5" stroke="${P.ink}" stroke-width="1.6"/>
+      <line x1="${scalePx}" y1="-2" x2="${scalePx}" y2="5" stroke="${P.ink}" stroke-width="1.6"/>
+      <text x="${scalePx / 2}" y="-3" text-anchor="middle" fill="${P.inkSoft}" font-size="9.5" font-weight="700">比例尺 ${scaleTxt}</text>
     </g>`;
+
+  const clipId = `map-clip-${esc(targetDay.date)}-${isDark ? "d" : "l"}`;
+  const gridId = `kgrid-${esc(targetDay.date)}-${isDark ? "d" : "l"}`;
 
   return `
     <div class="svg-map-wrap">
-      <svg class="kawaii-map-svg" viewBox="0 0 ${W} ${H}" fill="none" aria-label="${esc(targetDay.label)} 真實經緯度方位手繪地圖">
+      <svg class="kawaii-map-svg journal-map-svg" viewBox="0 0 ${W} ${H}" fill="none" aria-label="${esc(targetDay.label)} 手繪動線地圖">
         <defs>
-          <pattern id="kgrid-${esc(targetDay.date)}" width="28" height="28" patternUnits="userSpaceOnUse">
-            <path d="M 28 0 L 0 0 0 28" fill="none" stroke="#F2E6D8" stroke-width="1"/>
+          <pattern id="${gridId}" width="28" height="28" patternUnits="userSpaceOnUse">
+            <path d="M 28 0 L 0 0 0 28" fill="none" stroke="${P.grid}" stroke-width="0.9"/>
           </pattern>
+          <clipPath id="${clipId}">
+            <rect x="9" y="9" width="${W - 18}" height="${H - 18}" rx="12"/>
+          </clipPath>
         </defs>
-        <rect width="${W}" height="${H}" rx="20" fill="#FFFDF9"/>
-        <rect width="${W}" height="${H}" rx="20" fill="url(#kgrid-${esc(targetDay.date)})"/>
-        ${geoBg}
+        <rect x="1" y="1" width="${W - 2}" height="${H - 2}" rx="18" fill="${P.paper}" stroke="${P.frame}" stroke-width="1.2"/>
+        <g clip-path="url(#${clipId})">
+          <rect x="9" y="9" width="${W - 18}" height="${H - 18}" fill="url(#${gridId})"/>
+          ${geoBg}
+        </g>
+        <rect x="9" y="9" width="${W - 18}" height="${H - 18}" rx="12" fill="none" stroke="${P.frame}" stroke-width="0.8" opacity="0.85"/>
         ${routeSvg}
         ${segLabelsSvg}
         ${martsSvg}
@@ -1142,12 +1316,11 @@ function renderGeoSvgMap(day, hotel, focusHotelOnly = false) {
         ${stopsSvg}
         ${transitBanner}
         ${compassAndScale}
-        <g transform="translate(16, ${H - 12})">
-          <polygon points="5,-9 0,-1 10,-1" fill="#E0485A"/>
-          <text x="15" y="0" fill="#8C7365" font-size="10.5" font-weight="800">上北下南・左西右東（依真實 GPS 經緯度等比例投影）</text>
+        <g transform="translate(20, ${H - 18})">
+          <text x="0" y="0" fill="${P.inkSoft}" font-size="10" font-weight="700">上北下南 · 依真實 GPS 經緯度等比例繪製</text>
         </g>
       </svg>
-      <div class="svg-map-hint">${ICO.bulb} <b>真實相對位置投影：</b>點地圖上的編號圓點，會自動關閉地圖並跳到該行程卡片喔！</div>
+      <div class="svg-map-hint">點地圖上的編號圓點可直接跳轉至對應行程卡片；有調整當日順序或加入彈性站點時會即時同步路線。</div>
     </div>`;
 }
 
@@ -1171,7 +1344,7 @@ function ensureLeafletLoaded(cb) {
   s.onerror = () => {
     leafletLoading = false;
     const box = document.getElementById("day-realmap");
-    if (box) box.innerHTML = `<div class="rm-loading">${ICO.bulb} 目前處於離線狀態無法載入外部街景圖磚，請切換回「手繪方位圖 (A)」離線地圖喔！</div>`;
+    if (box) box.innerHTML = `<div class="rm-loading">目前處於離線狀態，無法載入外部街景圖磚，請切換回「手繪方位圖（離線）」。</div>`;
   };
   document.body.appendChild(s);
 }
@@ -1191,6 +1364,9 @@ function initRealDayMap(focusHotelOnly = false) {
     const day = mapTargetDay(rawDay, daysList);
     const hotel = hotelOrDraftForDay(day);
     const L = window.L;
+    const foodCity = day.cityClass === "night" ? "bud" : day.cityClass;
+    const REAL_HEX = { lon: "#9E2F3A", bcn: "#B85A2B", par: "#2B4A78", bud: "#1F6858", vie: "#9A6B22", szg: "#2B5B7C", prg: "#8E3446", night: "#2B3F5E", tpe: "#143451" };
+    const routeCol = REAL_HEX[day.cityClass] || "#2B4A78";
 
     leafletMap = L.map(container, { zoomControl: true, attributionControl: false });
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -1219,14 +1395,14 @@ function initRealDayMap(focusHotelOnly = false) {
       const [hLat, hLng] = resolveCoord(hotel.lat, hotel.lng);
       const hIcon = L.divIcon({
         className: "k-map-divicon",
-        html: `<div class="km-pill-wrap"><div class="km-pin home"><span>H</span></div><span class="km-label home">${hotel.isDraft ? "建議住區" : "住宿小窩"}</span></div>`,
+        html: `<div class="km-pill-wrap"><div class="km-pin home"><span>H</span></div><span class="km-label home">${hotel.isDraft ? "建議住區" : "今晚住宿"}</span></div>`,
         iconSize: [110, 34],
         iconAnchor: [17, 17]
       });
       const hm = L.marker([hLat, hLng], { icon: hIcon, zIndexOffset: 950 }).addTo(leafletMap);
       hm.bindPopup(`
         <div class="km-popup">
-          <div class="kmp-tag">${hotel.isDraft ? "建議訂房區（待訂）" : "今晚住宿小窩"}</div>
+          <div class="kmp-tag">${hotel.isDraft ? "建議訂房區（待訂）" : "今晚住宿"}</div>
           <div class="kmp-title">${esc(hotel.name)}</div>
           <div class="kmp-sub">${esc(hotel.addrEn || hotel.addrZh || "")}</div>
           <a class="kmp-btn" target="_blank" rel="noopener" href="${mapUrl(hotel.mapq)}">Google 導航</a>
@@ -1237,25 +1413,13 @@ function initRealDayMap(focusHotelOnly = false) {
 
     if (realMapLayers.route) {
       const routeLatLngs = [];
-      // Filter out Taiwan airport (lat < 35)
-      const euroEvents = day.events.filter(ev => ev.lat && ev.lng && ev.lat > 35);
-      let listToPlot = euroEvents;
-      if (isCeDay(day)) {
-        const part = partitionDayStops(day, hotel);
-        if (part.local && part.local.length) listToPlot = part.local.map(x => x.ev);
-      } else {
-        const cityEvents = euroEvents.filter(ev => {
-          if (day.label === "D5" && ev.lat > 48) return false;
-          if (day.label === "D10" && ev.lat < 45) return false;
-          return true;
-        });
-        if (cityEvents.length) listToPlot = cityEvents;
-      }
+      const part = partitionDayStops(day, hotel);
+      const localSet = new Set((part.local || []).map(x => x.idx));
 
       const groups = [];
       day.events.forEach((ev, idx) => {
-        if (!ev.lat || !ev.lng || ev.lat < 35) return; // Never draw Taiwan airport on Europe map
-        const inCity = listToPlot.includes(ev);
+        if (!ev.lat || !ev.lng || ev.lat < 35) return;
+        const inCity = !localSet.size || localSet.has(idx);
         if (inCity) routeLatLngs.push([ev.lat, ev.lng]);
         const existing = groups.find(g => haversineM(g.lat, g.lng, ev.lat, ev.lng) < 45);
         if (existing) {
@@ -1271,7 +1435,8 @@ function initRealDayMap(focusHotelOnly = false) {
         const [sLat, sLng] = resolveCoord(g.lat, g.lng);
         const numLabel = g.nums.join("·");
         const firstEv = g.evs[0].ev;
-        const shortTxt = firstEv.short || firstEv.title.slice(0, 7);
+        const cleanT = String(firstEv.title || "").replace(/^【[^】]+】\s*/, "");
+        const shortTxt = firstEv.short || cleanT.slice(0, 7);
         const sIcon = L.divIcon({
           className: "k-map-divicon",
           html: `<div class="km-pill-wrap"><div class="km-pin stop ${g.nums.length > 1 ? "multi" : ""}"><span>${esc(numLabel)}</span></div><span class="km-label stop">${esc(shortTxt)}</span></div>`,
@@ -1280,10 +1445,10 @@ function initRealDayMap(focusHotelOnly = false) {
         });
         const sm = L.marker([sLat, sLng], { icon: sIcon, zIndexOffset: 1000 - g.nums[0] }).addTo(leafletMap);
         const popupRows = g.evs.map(({ ev, idx }) => `
-          <div style="padding:4px 0;border-bottom:1px dashed #EAD7C5">
+          <div style="padding:4px 0;border-bottom:1px dashed #D8CFC2">
             <div class="kmp-tag">第 ${idx + 1} 站 · ${esc(ev.time)}</div>
             <div class="kmp-title">${esc(ev.short || ev.title)}</div>
-            <div class="kmp-sub">${esc(ev.desc.slice(0, 55))}…</div>
+            <div class="kmp-sub">${esc((ev.desc || "").slice(0, 55))}…</div>
           </div>`).join("");
         sm.bindPopup(`
           <div class="km-popup">
@@ -1295,9 +1460,9 @@ function initRealDayMap(focusHotelOnly = false) {
 
       if (routeLatLngs.length > 1) {
         L.polyline(routeLatLngs, {
-          color: "#E65C2E",
-          weight: 4,
-          dashArray: "8, 8",
+          color: routeCol,
+          weight: 3.5,
+          dashArray: "7, 7",
           opacity: 0.9
         }).addTo(leafletMap);
       }
@@ -1329,7 +1494,7 @@ function initRealDayMap(focusHotelOnly = false) {
     }
 
     if (realMapLayers.food && DATA.food) {
-      DATA.food.filter(f => f.city === day.cityClass && f.lat && f.lng).forEach(f => {
+      DATA.food.filter(f => f.city === foodCity && f.lat && f.lng).forEach(f => {
         const [fLat, fLng] = resolveCoord(f.lat, f.lng);
         const sName = String(f.name || "").split(" (")[0].split(" — ")[0].slice(0, 12);
         const fIcon = L.divIcon({
@@ -1350,7 +1515,7 @@ function initRealDayMap(focusHotelOnly = false) {
     }
 
     if (realMapLayers.toilets && DATA.toilets) {
-      DATA.toilets.filter(t => t.city === day.cityClass && t.lat && t.lng).forEach(t => {
+      DATA.toilets.filter(t => t.city === foodCity && t.lat && t.lng).forEach(t => {
         const [tLat, tLng] = resolveCoord(t.lat, t.lng);
         const tIcon = L.divIcon({
           className: "k-map-divicon",
@@ -1434,14 +1599,6 @@ window.jumpToEventFromMap = function (idx) {
   }, 120);
 };
 
-const ILLUS_MAPS = {
-  D1: "assets/img/map-d1.jpg"
-};
-let showRawSvgInsteadOfIllus = false;
-window.toggleIllusSvg = function () {
-  showRawSvgInsteadOfIllus = !showRawSvgInsteadOfIllus;
-  renderDayMapSheet();
-};
 let lbState = { gallery: [], idx: 0, zoomRaw: false, keyBound: false };
 window.openFullIllusMap = function (src, title, gallery, startIdx = 0) {
   const list = Array.isArray(gallery) && gallery.length ? gallery : [{ src, cap: title, mapq: "" }];
@@ -1535,35 +1692,22 @@ function renderDayMapSheet() {
   const hotel = hotelOrDraftForDay(day);
   const martsCount = hotel && hotel.supermarkets && !isAirportDepartDay(day) ? hotel.supermarkets.length : 0;
   const euroEvents = day.events.map((ev, i) => ({ ev, i })).filter(x => !x.ev.lat || x.ev.lat > 35);
-  const illusSrc = ILLUS_MAPS[day.label];
 
   const dayChips = daysList.map((d, i) => isMapExcludedDay(d) ? "" : `
     <button type="button" class="chip ${d.label === day.label ? "on" : ""}" onclick="setMapSheetDay(${i})">${esc(d.label)} ${esc(d.date.slice(5).replace("-", "/"))}</button>
   `).join("");
 
-  const stopPills = euroEvents.map(({ ev, i }) => `
-    <button type="button" class="dm-stop-pill" onclick="jumpToEventFromMap(${i}, event)">
-      <span class="dm-num">${i + 1}</span>
-      <span>${esc(ev.short || ev.title.slice(0, 8))}</span>
-    </button>`).join("");
+  const stopPills = euroEvents.map(({ ev, i }) => {
+    const cleanT = String(ev.title || "").replace(/^【[^】]+】\s*/, "");
+    return `
+      <button type="button" class="dm-stop-pill" onclick="jumpToEventFromMap(${i}, event)">
+        <span class="dm-num">${i + 1}</span>
+        <span>${esc(ev.short || cleanT.slice(0, 8))}</span>
+      </button>`;
+  }).join("");
 
   const cleanCity = day.label === "D1" ? "倫敦抵達" : cleanUiText(day.city);
-
-  const modeAContent = (illusSrc && !showRawSvgInsteadOfIllus && !mapFocusHotelOnly) ? `
-    <div class="svg-map-wrap" style="padding:10px">
-      <div style="position:relative;cursor:zoom-in" onclick="openFullIllusMap('${esc(illusSrc)}', '${esc(day.label)} ${esc(cleanCity)} 方位插畫圖')">
-        <img src="${esc(illusSrc)}" alt="${esc(day.label)} 方位插畫圖" style="width:100%;height:auto;display:block;border-radius:12px;border:1px solid var(--line)">
-        <span style="position:absolute;right:10px;bottom:10px;background:rgba(22,40,60,0.82);color:#FFFDF9;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:700;backdrop-filter:blur(4px)">點擊全螢幕放大</span>
-      </div>
-      <div class="svg-map-hint" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-        <span>點圖片可放大，或點下方站點跳轉至行程卡片。</span>
-        <button type="button" class="rm-chip" onclick="toggleIllusSvg()">切換互動座標圖</button>
-      </div>
-    </div>
-  ` : `
-    ${illusSrc ? `<div style="margin-bottom:8px;text-align:right"><button type="button" class="rm-chip gold" onclick="mapFocusHotelOnly=false;showRawSvgInsteadOfIllus=false;renderDayMapSheet()">切回方位插畫圖</button></div>` : ""}
-    ${renderGeoSvgMap(day, hotel, mapFocusHotelOnly)}
-  `;
+  const modeAContent = renderGeoSvgMap(day, hotel, mapFocusHotelOnly);
 
   sheet.innerHTML = `
     <div class="fs-panel" role="dialog" aria-modal="true" aria-label="當日動線與周邊地圖">
@@ -1614,6 +1758,8 @@ function renderDayMapSheet() {
       </div>
     </div>`;
 
+  const activeChip = sheet.querySelector(".fs-chips .chip.on");
+  if (activeChip) activeChip.scrollIntoView({ inline: "center", block: "nearest" });
   if (dayMapMode === "real") setTimeout(() => initRealDayMap(mapFocusHotelOnly), 35);
 }
 
@@ -2612,7 +2758,7 @@ function renderPlan() {
     </div>`;
   }).join("");
 
-  const day = daysList[curIdx];
+  const day = typeof getEffectiveDay === "function" ? getEffectiveDay(daysList[curIdx]) : daysList[curIdx];
   const isCe = isCeDay(day);
   const hotel = hotelOrDraftForDay(day);
   const st = dayStatuses(day);
@@ -2632,10 +2778,32 @@ function renderPlan() {
     if (photoCnt > 1) hints.push(photoCnt + " 張機位圖");
     else if (photoCnt === 1) hints.push("含照片");
     if (evMarts) hints.push("含超市");
-    const openDetail = (s === "now" || s === "next" || planExpandAll) ? "open" : "";
+    const openDetail = (s === "now" || s === "next" || planExpandAll || (window._flexKeepOpenKey && ev._flexKey === window._flexKeepOpenKey)) ? "open" : "";
+    const isLocked = (typeof isFlexEventLocked === "function" && isFlexEventLocked(day.label, ev));
+    const fk = ev._flexKey || ("o-" + i);
+    const moveBtns = isLocked ? "" : `
+      <button type="button" class="fx-alt-btn" ${i === 0 ? "disabled" : ""} onclick="flexMoveStop('${esc(day.label)}','${esc(fk)}',-1)">上移</button>
+      <button type="button" class="fx-alt-btn" ${i === day.events.length - 1 ? "disabled" : ""} onclick="flexMoveStop('${esc(day.label)}','${esc(fk)}',1)">下移</button>`;
+    const stopAction = isLocked
+      ? `<span class="fx-lock-tag">固定訂票／交通（已鎖定）</span>`
+      : (ev._added
+        ? `<button type="button" class="fx-alt-btn danger" onclick="flexRemoveAdded('${esc(day.label)}','${esc(fk)}')">移除這站</button>`
+        : (ev._replaced
+          ? `<button type="button" class="fx-alt-btn" onclick="flexRestoreStop('${esc(day.label)}',${ev._origIdx})">恢復這站</button>`
+          : `<button type="button" class="fx-alt-btn" onclick="openReplace('${esc(day.label)}', ${ev._origIdx != null ? ev._origIdx : i})">替換或略過</button>`));
+
+    const localRaw = String(ev.nameLocal || "").trim();
+    const enRaw = String(ev.nameEn || "").trim();
+    const fallbackQ = String(ev.mapq || "").trim();
+    const showLocal = localRaw || enRaw || fallbackQ;
+    const showEn = (localRaw && enRaw && localRaw.toLowerCase() !== enRaw.toLowerCase()) ? enRaw : "";
+    const bilingualHtml = showLocal
+      ? `<span class="eu-ev-local-primary">${esc(showLocal)}</span>${showEn ? `<span class="eu-ev-local-sep"> · </span><span class="eu-ev-local-en">${esc(showEn)}</span>` : ""}`
+      : "";
+    const copyVal = [localRaw || enRaw, ev.localAddr || ""].filter(Boolean).join(", ") || fallbackQ;
 
     return `
-      <article class="ev eu-ev status-${s || "todo"}" id="ev-card-${i}">
+      <article class="ev eu-ev status-${s || "todo"}" id="ev-card-${i}" data-flex-key="${esc(fk)}">
         <div class="eu-ev-rail">
           <span class="eu-ev-time">${esc(ev.time.replace("–", "\n"))}</span>
           ${stateTag}
@@ -2644,7 +2812,13 @@ function renderPlan() {
         <div class="eu-ev-card">
           <div class="eu-ev-head">
             <span class="eu-step">${i + 1}</span>
-            <h3 class="eu-ev-title">${esc(ev.title)}</h3>
+            <div class="eu-ev-title-wrap">
+              <h3 class="eu-ev-title">${esc(ev.title)}</h3>
+              ${bilingualHtml ? `<div class="eu-ev-local-row">
+                <button type="button" class="eu-ev-local" onclick="openShowCardFromEvent(${i})" aria-label="放大外文地名給對方看"><span class="eu-ev-local-txt">${bilingualHtml}</span><span class="eu-ev-local-cue">給對方看</span></button>
+                <button type="button" class="eu-ev-speak" onclick="speakEventName(${i})" aria-label="朗讀外文地名發音">發音</button>
+              </div>` : ""}
+            </div>
             ${ev.mapq ? `<a class="eu-nav-btn" target="_blank" rel="noopener" href="${mapUrl(ev.mapq)}" aria-label="導航至${esc(ev.title)}">導航 ↗</a>` : ""}
           </div>
           ${ev.warn ? `<div class="eu-ev-warn ${warnKind(ev.warn)}">${esc(ev.warn)}</div>` : ""}
@@ -2690,7 +2864,10 @@ function renderPlan() {
                   </details>` : ""}
               </div>` : ""}
             ${evMarts}
-            ${ev.mapq ? `<div><button type="button" class="copy-place" data-place="${esc(ev.mapq)}">複製地點搜尋字</button></div>` : ""}
+            <div class="fx-ev-foot">
+              ${copyVal ? `<button type="button" class="copy-place" data-place="${esc(copyVal)}">複製外文地名</button>` : "<span></span>"}
+              <div class="fx-foot-acts">${moveBtns}${stopAction}</div>
+            </div>
           </details>
         </div>
       </article>`;
@@ -2698,7 +2875,6 @@ function renderPlan() {
 
   const nightHotel = isCe ? null : hotelForNight(day.date);
   const stayHtml = isCe ? ceStayDraftHTML(day) : (nightHotel ? hotelBlockHTML(nightHotel, { flat: true }) : "");
-  const hasStayBlock = !!stayHtml;
 
   $("#page-plan").innerHTML = `
     <div class="eu-plan-head eu-sky-head" style="--sky-accent:${activeAccent}">
@@ -2724,6 +2900,7 @@ function renderPlan() {
       <b>共 ${day.events.length} 站</b>
       <button type="button" class="eu-expand-btn" id="plan-expand-btn" onclick="togglePlanExpandAll()">${planExpandAll ? "收合全部細節" : "展開全部細節"}</button>
     </div>
+    ${typeof flexDayBannerHTML === "function" ? flexDayBannerHTML(day) : ""}
     <div class="timeline eu-timeline">${events}</div>
     ${stayHtml ? `<div id="plan-stay">${stayHtml}</div>` : ""}
     <div class="eu-swipe-hint">左右滑動可切換前一天／後一天</div>
@@ -2733,14 +2910,18 @@ function renderPlan() {
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12.5 11 15l4.5-5"/></svg>
           <span>今日提醒與待辦</span>
         </button>
+        <button type="button" class="tm-opt" role="menuitem" onclick="toolPick('lottery')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 8 9 6 9-6"/></svg>
+          <span>雨天／空檔抽籤</span>
+        </button>
+        <button type="button" class="tm-opt" role="menuitem" onclick="toolPick('swap')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3l4 4-4 4"/><path d="M20 7H4"/><path d="M8 21l-4-4 4-4"/><path d="M4 17h16"/></svg>
+          <span>跨日行程交換</span>
+        </button>
         <button type="button" class="tm-opt" role="menuitem" onclick="toolPick('map')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 6 9 4 15 6 21 4 21 18 15 20 9 18 3 20 3 6"/><line x1="9" y1="4" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="20"/></svg>
           <span>今日動線地圖</span>
         </button>
-        ${hasStayBlock ? `<button type="button" class="tm-opt" role="menuitem" onclick="toolPick('stay')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z"/></svg>
-          <span>${isCe ? "住宿建議" : "今晚住宿"}</span>
-        </button>` : ""}
         <button type="button" class="tm-opt" role="menuitem" onclick="toolPick('mart')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8h12l1 12H5L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
           <span>附近超市選擇</span>
@@ -2783,6 +2964,11 @@ function renderPlan() {
   }
   initSkyController();
   if (typeof closeTools === "function") closeTools();
+  if (window._flexKeepOpenKey) {
+    const focusEl = document.querySelector(`#page-plan [data-flex-key="${window._flexKeepOpenKey}"]`);
+    window._flexKeepOpenKey = null;
+    if (focusEl) requestAnimationFrame(() => focusEl.scrollIntoView({ behavior: "smooth", block: "nearest" }));
+  }
 }
 window.selectDay = window.selectActiveDay;
 
@@ -3288,6 +3474,150 @@ function fallbackTTS(p) {
 window.speakPhrase = speakPhrase;
 if ("speechSynthesis" in window) speechSynthesis.getVoices();
 
+const CITY_LANG_MAP = {
+  lon:   { lang: "en-GB", label: "英文 · LONDON", ask: "Excuse me, could you tell me how to get here?", askEn: "" },
+  bcn:   { lang: "es-ES", label: "西／加泰隆尼亞文 · BARCELONA", ask: "Disculpe, ¿cómo puedo llegar a este lugar?", askEn: "Excuse me, how can I get here?" },
+  par:   { lang: "fr-FR", label: "法文 · PARIS", ask: "Excusez-moi, pourriez-vous m'indiquer comment aller ici ?", askEn: "Excuse me, could you show me how to get here?" },
+  vie:   { lang: "de-AT", label: "德文 · VIENNA", ask: "Entschuldigung, wie komme ich bitte hierhin?", askEn: "Excuse me, how do I get here please?" },
+  szg:   { lang: "de-AT", label: "德文 · SALZBURG / ALPS", ask: "Entschuldigung, wie komme ich bitte hierhin?", askEn: "Excuse me, how do I get here please?" },
+  bud:   { lang: "hu-HU", label: "匈牙利文 · BUDAPEST", ask: "Elnézést, meg tudná mondani, hogyan jutok el ide?", askEn: "Excuse me, could you tell me how to get here?" },
+  night: { lang: "hu-HU", label: "匈牙利／捷克文 · NIGHT TRAIN", ask: "Excuse me, could you tell me how to get here?", askEn: "" },
+  prg:   { lang: "cs-CZ", label: "捷克文 · PRAGUE", ask: "Promiňte, prosím, jak se dostanu na toto místo?", askEn: "Excuse me, how do I get to this place?" },
+  tpe:   { lang: "en-US", label: "英文 · TAIPEI", ask: "Excuse me, could you tell me how to get here?", askEn: "" }
+};
+
+window.speakLocalText = function (text, lang, rate = 0.85) {
+  if (!text) return;
+  if (!("speechSynthesis" in window)) { toast("此裝置不支援語音"); return; }
+  try {
+    if (phraseAudio) phraseAudio.pause();
+    if (speechSynthesis.speaking) speechSynthesis.cancel();
+    const cleanText = String(text)
+      .replace(/\s*\([^)]*\)/g, "")
+      .replace(/\s*（[^）]*）/g, "")
+      .replace(/[·•|→/]+/g, ", ")
+      .replace(/,\s*,+/g, ", ")
+      .replace(/^[,\s]+|[,\s]+$/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!cleanText) return;
+    const u = new SpeechSynthesisUtterance(cleanText);
+    u.lang = lang || "en-GB";
+    u.rate = rate;
+    u.volume = 0.92;
+    const v = pickBestVoice(u.lang);
+    if (v) u.voice = v;
+    setTimeout(() => speechSynthesis.speak(u), 30);
+  } catch (e) { toast("此裝置不支援語音播放"); }
+};
+window.speakEventName = function (evIdx) {
+  const day = typeof getEffectiveDay === "function" ? getEffectiveDay(activeDay()) : activeDay();
+  const ev = (day && day.events) ? day.events[evIdx] : null;
+  if (!ev) return;
+  const meta = CITY_LANG_MAP[day.cityClass] || CITY_LANG_MAP.lon;
+  const target = (ev.nameLocal || ev.nameEn || ev.mapq || "").trim();
+  window.speakLocalText(target, meta.lang, 0.85);
+};
+window.speakCurrentAskPhrase = function () {
+  if (!showSayData) return;
+  const meta = CITY_LANG_MAP[showSayData.cityClass] || CITY_LANG_MAP.lon;
+  window.speakLocalText(meta.ask, meta.lang, 0.88);
+};
+
+let showSayData = null;
+function ensureShowSaySheet() {
+  let s = document.getElementById("showsaysheet");
+  if (s) return s;
+  s = document.createElement("div");
+  s.id = "showsaysheet";
+  s.hidden = true;
+  document.body.appendChild(s);
+  s.addEventListener("click", e => { if (e.target === s) closePanel(); });
+  return s;
+}
+function renderShowSay() {
+  const s = ensureShowSaySheet();
+  if (!showSayData) { s.innerHTML = ""; return; }
+  const d = showSayData;
+  const meta = CITY_LANG_MAP[d.cityClass] || CITY_LANG_MAP.lon;
+  const mainName = (d.nameLocal || d.nameEn || d.mapq || d.titleZh || "").trim();
+  const enName = (d.nameEn && d.nameEn.trim().toLowerCase() !== mainName.toLowerCase()) ? d.nameEn.trim() : "";
+  const copyStr = [mainName, d.localAddr || ""].filter(Boolean).join(", ");
+  const navHref = d.mapq ? mapUrl(d.mapq) : (copyStr ? mapUrl(copyStr) : "");
+  s.innerHTML = `
+    <div class="fs-panel fx-showsay-panel" role="dialog" aria-modal="true" aria-label="給對方看外文地名">
+      <div class="fs-head">
+        <div>
+          <span class="eyebrow">${esc(meta.label)}</span>
+          <div class="fs-title">外文地名展示卡</div>
+        </div>
+        <button class="fs-close" onclick="closePanel()" aria-label="關閉">${ICO.close}</button>
+      </div>
+      <div class="fs-list" style="padding-top:4px">
+        <div class="fx-showsay-card">
+          <div class="fx-showsay-main">${esc(mainName)}</div>
+          ${d.pronZh ? `<div class="fx-showsay-pron"><span class="fx-showsay-pron-lbl">怎麼念</span><span>${esc(d.pronZh)}</span></div>` : ""}
+          ${enName ? `<div class="fx-showsay-en">${esc(enName)}</div>` : ""}
+          ${d.localAddr ? `<div class="fx-showsay-addr">${esc(d.localAddr)}</div>` : ""}
+          <button type="button" class="fx-showsay-ask" onclick="speakCurrentAskPhrase()" aria-label="朗讀問路句">
+            <div class="fx-showsay-ask-top">
+              <span class="fx-showsay-ask-cue">點此朗讀問路句</span>
+            </div>
+            <div class="fx-showsay-ask-local">${esc(meta.ask)}</div>
+            ${meta.askEn ? `<div class="fx-showsay-ask-en">${esc(meta.askEn)}</div>` : ""}
+          </button>
+          ${d.titleZh ? `<div class="fx-showsay-zh">對應行程：${esc(d.titleZh)}</div>` : ""}
+        </div>
+        <div class="btnrow fx-showsay-btns" style="margin-top:12px">
+          <button type="button" class="abtn primary" onclick="speakCurrentShowCard()"><span>朗讀地名</span></button>
+          <button type="button" class="abtn" data-place="${esc(copyStr)}"><span>複製外文</span></button>
+          ${navHref ? `<a class="abtn" target="_blank" rel="noopener" href="${esc(navHref)}"><span>導航 ↗</span></a>` : ""}
+        </div>
+      </div>
+    </div>`;
+  const c = s.querySelector(".fs-close");
+  if (c) c.focus({ preventScroll: true });
+}
+window.speakCurrentShowCard = function () {
+  if (!showSayData) return;
+  const d = showSayData;
+  const meta = CITY_LANG_MAP[d.cityClass] || CITY_LANG_MAP.lon;
+  const mainName = (d.nameLocal || d.nameEn || d.mapq || d.titleZh || "").trim();
+  window.speakLocalText(mainName, meta.lang, 0.85);
+};
+window.openShowCard = function (payload) {
+  if (!payload) return;
+  showSayData = payload;
+  ensureShowSaySheet();
+  openPanel("showsay", renderShowSay);
+};
+window.openShowCardFromEvent = function (evIdx) {
+  const day = typeof getEffectiveDay === "function" ? getEffectiveDay(activeDay()) : activeDay();
+  const ev = (day && day.events) ? day.events[evIdx] : null;
+  if (!ev) return;
+  openShowCard({
+    titleZh: ev.title || "",
+    nameLocal: ev.nameLocal || ev.nameEn || ev.mapq || "",
+    nameEn: ev.nameEn || "",
+    localAddr: ev.localAddr || "",
+    pronZh: ev.pronZh || "",
+    mapq: ev.mapq || ev.nameLocal || ev.nameEn || "",
+    cityClass: day.cityClass || "lon"
+  });
+};
+window.openShowCardFromFood = function (i) {
+  const f = window._currentFoodList && window._currentFoodList[i];
+  if (!f) return;
+  openShowCard({
+    titleZh: f.name || "",
+    nameLocal: f.name || "",
+    nameEn: "",
+    localAddr: f.addr || "",
+    mapq: f.addr ? `${f.name}, ${f.addr}` : f.name,
+    cityClass: f.city || "lon"
+  });
+};
+
 function expRateMap() {
   return {
     EUR: { sym: "€", label: "歐元 EUR", rate: DATA.money.rateEur || 35.5 },
@@ -3746,11 +4076,12 @@ window.toggleTools = function () { toolsOpen ? closeTools() : openTools(); };
 window.toolPick = function (kind) {
   closeTools();
   if (kind === "map") openDayMap();
-  else if (kind === "stay") jumpTo("plan-stay");
   else if (kind === "mart") openMart();
   else if (kind === "food") openFood();
   else if (kind === "toilet") openToilet();
   else if (kind === "todo") openTodo();
+  else if (kind === "lottery" && typeof openLottery === "function") openLottery();
+  else if (kind === "swap" && typeof openSwap === "function") openSwap();
 };
 
 /* ===== 距離與歐洲城市判斷 ===== */
@@ -3969,6 +4300,7 @@ function renderFood() {
     ...DATA.foodCenters.map((cc, i) => `<button class="chip ${st.centerIdx === i ? "on" : ""}" onclick="setFoodCenterIdx(${i})">${esc(cc.label)}</button>`)
   ].join("");
 
+  window._currentFoodList = foodList;
   const cards = foodList.map((f, i) => `
     <div class="fcard">
       <div class="fc-top"><span class="fc-name">${ICO.food} ${esc(f.name)}</span><span class="fc-dist">${f.dist == null ? "定位待確認 · 地址導航" : fmtDist(f.dist)}</span></div>
@@ -3979,6 +4311,7 @@ function renderFood() {
       <div class="fc-addr">${ICO.pin} ${esc(f.addr)}</div>
       <div class="btnrow">
         <a class="abtn primary" target="_blank" rel="noopener" href="${(f.dist == null && (f.gmapsUrl || f.addr)) ? esc(f.gmapsUrl || mapUrl(f.addr)) : `https://www.google.com/maps/dir/?api=1&destination=${f.lat},${f.lng}`}">${ICO.map} <span>Google 導航</span></a>
+        <button type="button" class="abtn" onclick="openShowCardFromFood(${i})"><span>給對方看</span></button>
         ${f.bookUrl ? `<a class="abtn" target="_blank" rel="noopener" href="${esc(f.bookUrl)}"><span>線上訂位 ↗</span></a>` : ""}
         <button class="abtn" data-copyaddr="${i}">${ICO.copy} <span>複製地址</span></button>
       </div>
@@ -4120,6 +4453,21 @@ function renderToilet() {
     </div>`;
   }).join("");
 
+  const isAndroid = /Android/i.test(navigator.userAgent || "");
+  const gmapsToiletUrl = `https://www.google.com/maps/search/public+toilet/@${c.lat},${c.lng},16z`;
+  const flushHref = isAndroid
+    ? "intent://#Intent;package=com.jrustonapps.flush;S.browser_fallback_url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dcom.jrustonapps.flush;end"
+    : "https://apps.apple.com/app/flush-toilet-finder-map/id955254529";
+  const flushExtHtml = `
+    <div class="fcard" style="margin-top:8px">
+      <div class="fc-top"><span class="fc-name">清單裡沒有更近的？查周邊更多公廁</span></div>
+      <div class="fc-dishes" style="margin-top:4px">Google Maps 會以「${esc(c.label)}」周邊即時搜尋；Android 可直接開啟 Flush，iPhone 會先導向 App Store 頁面。</div>
+      <div class="btnrow">
+        <a class="abtn primary" target="_blank" rel="noopener" href="${esc(gmapsToiletUrl)}">${ICO.map} <span>Google Maps 搜附近公廁</span></a>
+        <a class="abtn" ${isAndroid ? "" : 'target="_blank" rel="noopener"'} href="${esc(flushHref)}"><span>開啟 Flush App ↗</span></a>
+      </div>
+    </div>`;
+
   sheet.innerHTML = `
     <div class="fs-panel" role="dialog" aria-modal="true" aria-label="附近廁所">
       <div class="fs-head">
@@ -4133,7 +4481,7 @@ function renderToilet() {
       <div class="fs-chip-label">篩選城市</div>
       <div class="fs-chips sub-chips" aria-label="篩選城市">${cityFilterChips(st.city, "setToiletCity", toilets)}</div>
       ${catChips ? `<div class="fs-chip-label">場地類別</div><div class="fs-chips sub-chips fs-catchips">${catChips}</div>` : ""}
-      <div class="fs-list">${cards || '<div class="card">這個範圍還沒整理廁所資料。</div>'}</div>
+      <div class="fs-list">${cards || '<div class="card">這個範圍還沒整理廁所資料。</div>'}${flushExtHtml}</div>
     </div>`;
   const nextFocus = focused && [...sheet.querySelectorAll("button[onclick]")].find(el => el.getAttribute("onclick") === focused);
   (nextFocus || sheet.querySelector(".fs-close")).focus({ preventScroll: true });
@@ -4173,7 +4521,7 @@ function renderTodo() {
   if (!sheet || sheet.hidden) return;
   const focusedKey = sheet.contains(document.activeElement) ? document.activeElement.getAttribute("data-todokey") : null;
   const wasClose = sheet.contains(document.activeElement) && document.activeElement.classList.contains("fs-close");
-  const day = activeDay();
+  const day = typeof getEffectiveDay === "function" ? getEffectiveDay(activeDay()) : activeDay();
   const isCe = isCeDay(day);
   const ce = DATA.centralEurope || {};
   const md = day.date.slice(5).replace("-", "/");
@@ -4317,10 +4665,10 @@ document.querySelectorAll("#tabbar .tab").forEach(t => t.addEventListener("click
 /* ===== init ===== */
 let swReady = false;
 if ("caches" in window) {
-  caches.keys().then(keys => keys.filter(k => k.startsWith("europe-trip-2027-") && k !== "europe-trip-2027-v72").forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k.startsWith("europe-trip-2027-") && k !== "europe-trip-2027-v73").forEach(k => caches.delete(k))).catch(() => {});
 }
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
-  navigator.serviceWorker.register("sw.js?v=72").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=73").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
 }
 window.addEventListener("online", updateOfflineNote);
 window.addEventListener("offline", updateOfflineNote);
