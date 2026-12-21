@@ -3541,15 +3541,19 @@ function renderShowSay() {
   const d = showSayData;
   const meta = CITY_LANG_MAP[d.cityClass] || CITY_LANG_MAP.lon;
   const mainName = (d.nameLocal || d.nameEn || d.mapq || d.titleZh || "").trim();
-  const enName = (d.nameEn && d.nameEn.trim().toLowerCase() !== mainName.toLowerCase()) ? d.nameEn.trim() : "";
-  const copyStr = [mainName, d.localAddr || ""].filter(Boolean).join(", ");
-  const navHref = d.mapq ? mapUrl(d.mapq) : (copyStr ? mapUrl(copyStr) : "");
+  const isPhrase = !!d.isPhrase;
+  const enName = (!isPhrase && d.nameEn && d.nameEn.trim().toLowerCase() !== mainName.toLowerCase()) ? d.nameEn.trim() : "";
+  const copyStr = isPhrase ? mainName : [mainName, d.localAddr || ""].filter(Boolean).join(", ");
+  const navHref = isPhrase ? "" : (d.mapq ? mapUrl(d.mapq) : (copyStr ? mapUrl(copyStr) : ""));
+  const eyebrowTxt = isPhrase ? `${d.badgeLabel || meta.label} · TRAVEL PHRASE` : meta.label;
+  const sheetTitle = isPhrase ? "會話展示卡" : "外文地名展示卡";
+  const zhPrefix = isPhrase ? "中文意思：" : "對應行程：";
   s.innerHTML = `
-    <div class="fs-panel fx-showsay-panel" role="dialog" aria-modal="true" aria-label="給對方看外文地名">
+    <div class="fs-panel fx-showsay-panel" role="dialog" aria-modal="true" aria-label="${esc(sheetTitle)}">
       <div class="fs-head">
         <div>
-          <span class="eyebrow">${esc(meta.label)}</span>
-          <div class="fs-title">外文地名展示卡</div>
+          <span class="eyebrow">${esc(eyebrowTxt)}</span>
+          <div class="fs-title">${esc(sheetTitle)}</div>
         </div>
         <button class="fs-close" onclick="closePanel()" aria-label="關閉">${ICO.close}</button>
       </div>
@@ -3558,18 +3562,19 @@ function renderShowSay() {
           <div class="fx-showsay-main">${esc(mainName)}</div>
           ${d.pronZh ? `<div class="fx-showsay-pron"><span class="fx-showsay-pron-lbl">怎麼念</span><span>${esc(d.pronZh)}</span></div>` : ""}
           ${enName ? `<div class="fx-showsay-en">${esc(enName)}</div>` : ""}
-          ${d.localAddr ? `<div class="fx-showsay-addr">${esc(d.localAddr)}</div>` : ""}
+          ${(!isPhrase && d.localAddr) ? `<div class="fx-showsay-addr">${esc(d.localAddr)}</div>` : ""}
+          ${isPhrase ? "" : `
           <button type="button" class="fx-showsay-ask" onclick="speakCurrentAskPhrase()" aria-label="朗讀問路句">
             <div class="fx-showsay-ask-top">
               <span class="fx-showsay-ask-cue">點此朗讀問路句</span>
             </div>
             <div class="fx-showsay-ask-local">${esc(meta.ask)}</div>
             ${meta.askEn ? `<div class="fx-showsay-ask-en">${esc(meta.askEn)}</div>` : ""}
-          </button>
-          ${d.titleZh ? `<div class="fx-showsay-zh">對應行程：${esc(d.titleZh)}</div>` : ""}
+          </button>`}
+          ${d.titleZh ? `<div class="fx-showsay-zh">${esc(zhPrefix)}${esc(d.titleZh)}</div>` : ""}
         </div>
         <div class="btnrow fx-showsay-btns" style="margin-top:12px">
-          <button type="button" class="abtn primary" onclick="speakCurrentShowCard()"><span>朗讀地名</span></button>
+          <button type="button" class="abtn primary" onclick="speakCurrentShowCard()"><span>${isPhrase ? "朗讀發音" : "朗讀地名"}</span></button>
           <button type="button" class="abtn" data-place="${esc(copyStr)}"><span>複製外文</span></button>
           ${navHref ? `<a class="abtn" target="_blank" rel="noopener" href="${esc(navHref)}"><span>導航 ↗</span></a>` : ""}
         </div>
@@ -3581,9 +3586,28 @@ function renderShowSay() {
 window.speakCurrentShowCard = function () {
   if (!showSayData) return;
   const d = showSayData;
+  if (d.isPhrase && typeof d.phraseIdx === "number") {
+    window.speakPhrase(d.phraseIdx);
+    return;
+  }
   const meta = CITY_LANG_MAP[d.cityClass] || CITY_LANG_MAP.lon;
   const mainName = (d.nameLocal || d.nameEn || d.mapq || d.titleZh || "").trim();
   window.speakLocalText(mainName, meta.lang, 0.85);
+};
+window.openShowCardFromPhrase = function (idx) {
+  const p = (DATA.phrases || [])[idx];
+  if (!p) return;
+  const langMap = { "en-GB": "lon", "en-US": "tpe", "es-ES": "bcn", "fr-FR": "par", "de-AT": "vie", "hu-HU": "bud", "cs-CZ": "prg" };
+  openShowCard({
+    isPhrase: true,
+    phraseIdx: idx,
+    badgeLabel: p.badge || "",
+    titleZh: `${p.zh || ""}${p.note ? `（${p.note}）` : ""}`,
+    nameLocal: p.native || p.speak || "",
+    nameEn: "",
+    pronZh: p.roman || "",
+    cityClass: langMap[p.lang] || "lon"
+  });
 };
 window.openShowCard = function (payload) {
   if (!payload) return;
@@ -3729,7 +3753,10 @@ function renderInfo() {
     panelHtml = `
       <section class="eu-info-card">
         <div class="eu-info-head">
-          <h2>四幣別即時換算</h2>
+          <div class="eu-info-hgroup">
+            <span class="eu-info-eyebrow">CURRENCY CONVERTER</span>
+            <h2>四幣別即時換算</h2>
+          </div>
           <span>自動折算台幣</span>
         </div>
         <div class="eu-conv-cur" role="group" aria-label="選擇幣別">${curBtns}</div>
@@ -3743,7 +3770,10 @@ function renderInfo() {
 
       <section class="eu-info-card">
         <div class="eu-info-head">
-          <h2>旅途隨手記帳</h2>
+          <div class="eu-info-hgroup">
+            <span class="eu-info-eyebrow">EXPENSE LEDGER</span>
+            <h2>旅途隨手記帳</h2>
+          </div>
           <span>本機儲存</span>
         </div>
         <div id="exp-area">${expRender()}</div>
@@ -3751,7 +3781,10 @@ function renderInfo() {
 
       <section class="eu-info-card">
         <div class="eu-info-head">
-          <h2>刷卡與小費速查</h2>
+          <div class="eu-info-hgroup">
+            <span class="eu-info-eyebrow">TIPPING &amp; CARDS</span>
+            <h2>刷卡與小費速查</h2>
+          </div>
           <span>6 國參考</span>
         </div>
         <div class="eu-tip-list">${tipRows}</div>
@@ -3777,22 +3810,26 @@ function renderInfo() {
           <div class="eu-phrase-top">
             <span class="eu-info-pill">${esc(p.badge)}</span>
             <strong>${esc(p.zh)}</strong>
-            ${p.note ? `<small>（${esc(p.note)}）</small>` : ""}
+            ${p.note ? `<small>${esc(p.note)}</small>` : ""}
           </div>
           <div class="eu-phrase-native">${esc(p.native)}</div>
-          <div class="eu-phrase-roman">諧音：${esc(p.roman)}</div>
+          <div class="eu-phrase-pron"><span class="fx-showsay-pron-lbl">怎麼念</span><span>${esc(p.roman)}</span></div>
+          <div class="eu-phrase-acts">
+            <button type="button" class="eu-ev-local-cue eu-phrase-act" onclick="openShowCardFromPhrase(${idx})">給對方看</button>
+            <button type="button" class="eu-ev-speak eu-phrase-act" onclick="speakPhrase(${idx})">發音</button>
+          </div>
         </div>
-        <button type="button" class="eu-speak-btn" onclick="speakPhrase(${idx})" aria-label="播放發音">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
-        </button>
       </div>`).join("");
 
     panelHtml = `
       <div class="eu-chip-strip" role="tablist" aria-label="會話語言篩選">${chipsHtml}</div>
       <section class="eu-info-card">
         <div class="eu-info-head">
-          <h2>實用旅遊短句</h2>
-          <span>點擊右側播放發音</span>
+          <div class="eu-info-hgroup">
+            <span class="eu-info-eyebrow">TRAVEL PHRASEBOOK</span>
+            <h2>實用旅遊短句</h2>
+          </div>
+          <span>共 ${visiblePhrases.length} 句</span>
         </div>
         <div class="eu-phrase-list">${rowsHtml}</div>
       </section>`;
@@ -3841,17 +3878,27 @@ function renderInfo() {
     }).join("");
 
     panelHtml = `
+      <div class="eu-info-section-lbl">
+        <span class="eu-info-eyebrow">EMERGENCY DIAL</span>
+        <span>點擊直接撥號</span>
+      </div>
       <div class="eu-tel-strip">${quickDials}</div>
       <section class="eu-info-card">
         <div class="eu-info-head">
-          <h2>各地緊急與駐外館處</h2>
+          <div class="eu-info-hgroup">
+            <span class="eu-info-eyebrow">EMBASSY &amp; LOCAL HELP</span>
+            <h2>各地緊急與駐外館處</h2>
+          </div>
           <span>點擊直接撥號</span>
         </div>
         <div class="eu-tel-list">${restRows}</div>
       </section>
       <section class="eu-info-card">
         <div class="eu-info-head">
-          <h2>防偷與中歐避雷</h2>
+          <div class="eu-info-hgroup">
+            <span class="eu-info-eyebrow">SCAM &amp; SAFETY GUIDE</span>
+            <h2>防偷與中歐避雷</h2>
+          </div>
           <span>共 ${(DATA.scams || []).length} 項 · 點擊展開</span>
         </div>
         <div class="eu-acc-group">${scamAccs}</div>
@@ -3872,11 +3919,27 @@ function renderInfo() {
         <div class="eu-bud-note">${esc(r.note)}</div>
       </div>`).join("");
 
-    const tipItems = (DATA.tips || []).map(t => `
-      <div class="eu-winter-row">
-        <strong>${esc(t.title)}</strong>
-        <p>${esc(t.text)}</p>
-      </div>`).join("");
+    const tipCatOf = title => {
+      const s = String(title || "");
+      if (/公車|電車|驗票|買票/.test(s)) return "交通";
+      if (/超市|藥妝/.test(s)) return "超市";
+      if (/日照|溫差|防滑/.test(s)) return "氣候";
+      if (/自來水|生飲/.test(s)) return "飲水";
+      if (/洗手間|公休/.test(s)) return "生活";
+      if (/退稅/.test(s)) return "退稅";
+      if (/電源|插座/.test(s)) return "電源";
+      return "須知";
+    };
+    const tipAccs = (DATA.tips || []).map((t, idx) => `
+      <details class="eu-info-acc" ${idx === 0 ? "open" : ""}>
+        <summary>
+          <span class="eu-tip-sum-wrap"><span class="eu-info-pill eu-tip-cat-pill">${esc(tipCatOf(t.title))}</span><span>${esc(t.title)}</span></span>
+          <span class="eu-acc-caret" aria-hidden="true">▾</span>
+        </summary>
+        <div class="eu-acc-body">
+          <p class="eu-tip-acc-text">${esc(t.text)}</p>
+        </div>
+      </details>`).join("");
 
     const creditsHtml = (DATA.photoCredits || []).length ? `
       <section class="eu-info-card">
@@ -3892,14 +3955,20 @@ function renderInfo() {
     const budgetCardHtml = guest
       ? `<section class="eu-info-card">
           <div class="eu-info-head">
-            <h2>預算與訂房金額</h2>
+            <div class="eu-info-hgroup">
+              <span class="eu-info-eyebrow">TRIP BUDGET</span>
+              <h2>預算與訂房金額</h2>
+            </div>
             <span>訪客模式已隱藏</span>
           </div>
           <p class="eu-info-note-box">個人花費、實付訂房與機票明細已於訪客模式隱藏；景點官方門票參考價仍可於「車票住宿 → 門票預約」及每日行程筆記查看。</p>
         </section>`
       : `<section class="eu-info-card">
           <div class="eu-info-head">
-            <h2>預算總覽</h2>
+            <div class="eu-info-hgroup">
+              <span class="eu-info-eyebrow">TRIP BUDGET</span>
+              <h2>預算總覽</h2>
+            </div>
             <span>4 人共同＋中歐 2 人</span>
           </div>
           <div class="eu-bud-label">已確認／已付項目（4 人）</div>
@@ -3922,10 +3991,13 @@ function renderInfo() {
 
       <section class="eu-info-card">
         <div class="eu-info-head">
-          <h2>歐洲冬季實用常識</h2>
-          <span>6 項重點</span>
+          <div class="eu-info-hgroup">
+            <span class="eu-info-eyebrow">WINTER &amp; TRANSIT GUIDE</span>
+            <h2>歐洲冬季與交通常識</h2>
+          </div>
+          <span>共 ${(DATA.tips || []).length} 項 · 點擊展開</span>
         </div>
-        <div class="eu-winter-list">${tipItems}</div>
+        <div class="eu-acc-group">${tipAccs}</div>
       </section>
 
       ${creditsHtml}
@@ -3936,12 +4008,13 @@ function renderInfo() {
       </div>`;
   }
 
-  const fswHtml = renderFloatSwitch("info", [
-    { label: "匯率記帳", active: tab === "money", onclick: "setInfoTab('money')", icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M14.5 9.5a3 3 0 0 0-5 2v1a3 3 0 0 0 5 2"/><path d="M8 11h5"/><path d="M8 13h5"/></svg>` },
-    { label: "會話發音", active: tab === "phrases", onclick: "setInfoTab('phrases')", icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>` },
-    { label: "緊急安全", active: tab === "safety", onclick: "setInfoTab('safety')", icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>` },
-    { label: "預算常識", active: tab === "budget", onclick: "setInfoTab('budget')", icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>` }
-  ]);
+  const infoTabsHtml = `
+    <nav class="eu-info-tabs" role="tablist" aria-label="百寶袋分類">
+      <button type="button" role="tab" aria-selected="${tab === "money"}" class="eu-info-tab ${tab === "money" ? "on" : ""}" onclick="setInfoTab('money')">匯率記帳</button>
+      <button type="button" role="tab" aria-selected="${tab === "phrases"}" class="eu-info-tab ${tab === "phrases" ? "on" : ""}" onclick="setInfoTab('phrases')">會話發音</button>
+      <button type="button" role="tab" aria-selected="${tab === "safety"}" class="eu-info-tab ${tab === "safety" ? "on" : ""}" onclick="setInfoTab('safety')">緊急安全</button>
+      <button type="button" role="tab" aria-selected="${tab === "budget"}" class="eu-info-tab ${tab === "budget" ? "on" : ""}" onclick="setInfoTab('budget')">預算常識</button>
+    </nav>`;
 
   $("#page-info").innerHTML = `
     <header class="eu-plan-head eu-list-top">
@@ -3950,8 +4023,8 @@ function renderInfo() {
         <span class="eu-plan-meta">7 國 · 4 幣別</span>
       </div>
     </header>
-    <div class="eu-info-panel">${panelHtml}</div>
-    ${fswHtml}`;
+    ${infoTabsHtml}
+    <div class="eu-info-panel">${panelHtml}</div>`;
 }
 
 window.setInfoTab = t => { infoTab = t; renderInfo(); window.scrollTo({ top: 0 }); };
@@ -4665,10 +4738,10 @@ document.querySelectorAll("#tabbar .tab").forEach(t => t.addEventListener("click
 /* ===== init ===== */
 let swReady = false;
 if ("caches" in window) {
-  caches.keys().then(keys => keys.filter(k => k.startsWith("europe-trip-2027-") && k !== "europe-trip-2027-v73").forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k.startsWith("europe-trip-2027-") && k !== "europe-trip-2027-v74").forEach(k => caches.delete(k))).catch(() => {});
 }
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
-  navigator.serviceWorker.register("sw.js?v=73").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=74").then(reg => { reg.update(); return navigator.serviceWorker.ready; }).then(() => { swReady = true; updateOfflineNote(); }).catch(() => {});
 }
 window.addEventListener("online", updateOfflineNote);
 window.addEventListener("offline", updateOfflineNote);

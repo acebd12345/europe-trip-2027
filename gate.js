@@ -102,10 +102,10 @@
     appEl.style.display = "";
     tabEl.style.display = "";
     const s = document.createElement("script");
-    s.src = "app.js?v=73";
+    s.src = "app.js?v=74";
     s.onload = function () {
       const f = document.createElement("script");
-      f.src = "flex-ui.js?v=73";
+      f.src = "flex-ui.js?v=74";
       document.body.appendChild(f);
     };
     document.body.appendChild(s);

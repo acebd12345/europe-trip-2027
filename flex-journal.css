@@ -600,3 +600,226 @@ button.fx-showsay-ask:active {
 [data-theme="dark"] .fx-showsay-ask-cue {
   color: #F0CB80;
 }
+
+/* ===== Page 5 (#page-info) Unified Editorial Redesign ===== */
+#page-info .eu-info-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  padding: 4px;
+  margin-bottom: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 2px 10px var(--shadow-edge);
+}
+#page-info .eu-info-tab {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  min-height: 38px;
+  padding: 0 4px;
+  border-radius: 10px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+#page-info .eu-info-tab.on {
+  background: var(--navy);
+  color: #FFFFFF;
+}
+#page-info .eu-info-panel {
+  gap: 14px;
+  padding-bottom: 20px;
+}
+#page-info .eu-info-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px 16px 15px;
+  box-shadow: 0 4px 14px var(--shadow-edge);
+}
+#page-info .eu-info-head {
+  align-items: flex-end;
+  gap: 10px;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+#page-info .eu-info-hgroup {
+  min-width: 0;
+}
+.eu-info-eyebrow {
+  display: block;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--gold-deep);
+  text-transform: uppercase;
+  line-height: 1.3;
+  margin-bottom: 2px;
+}
+#page-info .eu-info-head h2 {
+  font-family: var(--serif);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+}
+#page-info .eu-info-head > span {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+.eu-info-section-lbl {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px;
+  margin-bottom: -6px;
+}
+.eu-info-section-lbl > span:last-child {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-faint);
+}
+
+/* Converter & Expense Ledger */
+#page-info .eu-conv-box:focus-within {
+  border-color: var(--navy);
+}
+#page-info .eu-conv-out {
+  font-family: var(--serif);
+  font-size: 18px;
+  font-weight: 700;
+}
+#page-info .eu-exp-total {
+  border-left: 3px solid var(--gold);
+  border-radius: 10px;
+}
+#page-info .eu-fx-cell {
+  border-color: var(--line);
+}
+#page-info .eu-tip-row {
+  padding: 12px 0;
+}
+
+/* Phrasebook unified with ShowSay Card */
+#page-info .eu-chip-strip {
+  padding: 0 0 2px;
+  margin-bottom: -2px;
+}
+#page-info .eu-chip {
+  background: var(--card);
+  min-height: 34px;
+  padding: 0 12px;
+}
+#page-info .eu-phrase-row {
+  align-items: flex-start;
+  padding: 13px 0;
+}
+#page-info .eu-phrase-native {
+  font-family: var(--serif);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ink);
+  margin-top: 2px;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+.eu-phrase-pron {
+  margin-top: 5px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--gold-deep);
+}
+.eu-phrase-acts {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.eu-phrase-act {
+  min-height: 28px;
+  padding: 3px 10px;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+/* Emergency Tiles refined */
+#page-info .eu-tel-tile {
+  background: var(--card);
+  box-shadow: 0 2px 10px var(--shadow-edge);
+  border-top-width: 3px;
+}
+#page-info .eu-tel-tile b {
+  font-family: var(--serif);
+  font-size: 23px;
+}
+
+/* Tips Accordion Category Pill */
+.eu-tip-sum-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+  flex: 1 1 auto;
+  line-height: 1.45;
+}
+.eu-tip-cat-pill {
+  flex-shrink: 0;
+  margin-top: 1px;
+  background: var(--gold-soft);
+  color: var(--gold-deep);
+}
+.eu-tip-acc-text {
+  white-space: pre-line;
+  margin: 0;
+}
+
+/* Dark theme overrides for #page-info */
+[data-theme="dark"] #page-info .eu-info-tabs,
+[data-theme="dark"] #page-info .eu-chip,
+[data-theme="dark"] #page-info .eu-tel-tile {
+  background: var(--card);
+  border-color: var(--line);
+}
+[data-theme="dark"] #page-info .eu-info-tab {
+  color: #B6C5D6;
+}
+[data-theme="dark"] #page-info .eu-info-tab.on,
+[data-theme="dark"] #page-info .eu-chip.on {
+  background: #DCE7F2;
+  border-color: #DCE7F2;
+  color: #0F2032;
+}
+[data-theme="dark"] .eu-info-eyebrow,
+[data-theme="dark"] .eu-phrase-pron {
+  color: #F0CB80;
+}
+[data-theme="dark"] .eu-tip-cat-pill {
+  background: rgba(212, 168, 83, 0.2);
+  color: #F0CB80;
+}
+[data-theme="dark"] #page-info .eu-conv-box:focus-within {
+  border-color: #9BB8D4;
+}
+[data-theme="dark"] #page-info .eu-info-head {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+[data-theme="dark"] #page-info .eu-phrase-native {
+  color: #F2F5F8;
+}
